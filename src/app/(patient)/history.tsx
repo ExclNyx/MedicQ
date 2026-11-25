@@ -1,20 +1,19 @@
+import { PatientHeader } from "@/components/ui/PatientHeader";
+import { useAuthStore } from "@/hooks/useAuthStore";
+import { useColors } from "@/hooks/useMedicQTheme";
+import { registrationService } from "@/services/registration.service";
+import type { RegistrationModel } from "@/types";
 import { Ionicons } from "@expo/vector-icons";
 import { format } from "date-fns";
 import { id } from "date-fns/locale";
 import { useEffect, useState } from "react";
 import { FlatList, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { PatientHeader } from "@/components/ui/PatientHeader";
-import { StatusBadge } from "@/components/ui/StatusBadge";
-import type { RegistrationModel } from "@/types";
-import { useColors } from "@/hooks/useMedicQTheme";
-import { useAuthStore } from "@/hooks/useAuthStore";
-import { registrationService } from "@/services/registration.service";
 
 /** Parse "YYYY-MM-DD" sebagai tanggal lokal (hindari geser timezone UTC). */
 function parseLocalDate(value: string): Date {
   const [y, m, d] = value.split("-").map(Number);
-  return new Date(y, (m ?? 1) - 1, d ?? 1);
+  return new Date(y ?? 1, (m ?? 1) - 1, d ?? 1);
 }
 
 /** Label dan warna badge sesuai status pendaftaran yang sebenarnya. */
@@ -24,15 +23,35 @@ function statusPresentation(
 ): { label: string; color: string; bg: string } {
   switch (status) {
     case "COMPLETED":
-      return { label: "Selesai", color: c.statusCompleted, bg: c.statusCompletedBg };
+      return {
+        label: "Selesai",
+        color: c.statusCompleted,
+        bg: c.statusCompletedBg,
+      };
     case "CANCELLED":
-      return { label: "Dibatalkan", color: c.statusSkipped, bg: c.statusSkippedBg };
+      return {
+        label: "Dibatalkan",
+        color: c.statusSkipped,
+        bg: c.statusSkippedBg,
+      };
     case "QUEUED":
-      return { label: "Dalam Antrean", color: c.statusCalled, bg: c.statusCalledBg };
+      return {
+        label: "Dalam Antrean",
+        color: c.statusCalled,
+        bg: c.statusCalledBg,
+      };
     case "VERIFIED":
-      return { label: "Terverifikasi", color: c.statusServing, bg: c.statusServingBg };
+      return {
+        label: "Terverifikasi",
+        color: c.statusServing,
+        bg: c.statusServingBg,
+      };
     default:
-      return { label: "Menunggu Verifikasi", color: c.statusWaiting, bg: c.statusWaitingBg };
+      return {
+        label: "Menunggu Verifikasi",
+        color: c.statusWaiting,
+        bg: c.statusWaitingBg,
+      };
   }
 }
 
@@ -40,7 +59,7 @@ export default function HistoryScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const { user } = useAuthStore();
-  
+
   const [history, setHistory] = useState<RegistrationModel[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -55,7 +74,8 @@ export default function HistoryScreen() {
     setLoading(true);
     setLoadError(null);
 
-    registrationService.getHistory(user.uid)
+    registrationService
+      .getHistory(user.uid)
       .then((items) => {
         if (active) setHistory(items);
       })
@@ -63,9 +83,9 @@ export default function HistoryScreen() {
         if (!active) return;
         const code = (error as Error & { code?: string })?.code;
         setLoadError(
-          code === 'permission-denied'
-            ? 'Akses riwayat ditolak oleh Firestore Rules.'
-            : 'Riwayat tidak dapat dimuat. Periksa koneksi internet dan konfigurasi Firebase.',
+          code === "permission-denied"
+            ? "Akses riwayat ditolak oleh Firestore Rules."
+            : "Riwayat tidak dapat dimuat. Periksa koneksi internet dan konfigurasi Firebase.",
         );
         setHistory([]);
       })
@@ -110,7 +130,8 @@ export default function HistoryScreen() {
               Belum ada riwayat
             </Text>
             <Text style={[styles.emptyText, { color: c.onSurfaceVariant }]}>
-              {loadError ?? 'Kunjungan Anda akan muncul di sini setelah mendaftar.'}
+              {loadError ??
+                "Kunjungan Anda akan muncul di sini setelah mendaftar."}
             </Text>
           </View>
         }
@@ -155,7 +176,13 @@ export default function HistoryScreen() {
                     </Text>
                   </View>
                   <View style={[styles.badge, { backgroundColor: badge.bg }]}>
-                    <Text style={{ fontSize: 11, color: badge.color, fontWeight: '600' }}>
+                    <Text
+                      style={{
+                        fontSize: 11,
+                        color: badge.color,
+                        fontWeight: "600",
+                      }}
+                    >
                       {badge.label}
                     </Text>
                   </View>
@@ -192,7 +219,12 @@ export default function HistoryScreen() {
                   </Text>
                   <View style={styles.chipsRow}>
                     {item.complaints.length === 0 ? (
-                      <Text style={[styles.metaLabel, { color: c.onSurfaceVariant }]}>
+                      <Text
+                        style={[
+                          styles.metaLabel,
+                          { color: c.onSurfaceVariant },
+                        ]}
+                      >
                         Belum dicatat petugas
                       </Text>
                     ) : null}
