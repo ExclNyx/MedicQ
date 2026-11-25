@@ -41,7 +41,12 @@
         {
           "locationWhenInUsePermission": "MedicQ memakai lokasi Anda untuk memastikan pendaftaran dilakukan di area puskesmas."
         }
-      ]
+      ],
+      "expo-image",
+      "expo-secure-store",
+      "expo-status-bar",
+      "expo-web-browser",
+      "expo-notifications"
     ]
   }
 }
