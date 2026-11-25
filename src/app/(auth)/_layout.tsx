@@ -13,6 +13,7 @@ export default function AuthLayout() {
       <Stack.Screen name="login" />
       <Stack.Screen name="register" />
       <Stack.Screen name="complete-profile" options={{ gestureEnabled: false }} />
+      <Stack.Screen name="edit-profile" />
       <Stack.Screen name="patient-access" options={{ gestureEnabled: false }} />
       <Stack.Screen name="patient-visit-registration" options={{ presentation: 'modal' }} />
     </Stack>

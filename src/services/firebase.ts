@@ -3,6 +3,7 @@ import { getApp, getApps, initializeApp } from 'firebase/app';
 import * as FirebaseAuth from 'firebase/auth';
 import { getAuth, initializeAuth, type Auth } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
+import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import googleServices from '../../google-services.json';
 
@@ -53,11 +54,86 @@ if (missingConfig.length > 0) {
 // Hindari membuat Firebase App lebih dari satu kali saat Fast Refresh.
 export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
+/**
+ * Penyimpanan sesi login Firebase di Secure Store (Keychain iOS / Keystore Android),
+ * sesuai PRD: token tidak disimpan di AsyncStorage.
+ *
+ *  - Kunci Firebase berisi karakter yang ditolak Secure Store (":", "[", "]"),
+ *    jadi dibersihkan dulu.
+ *  - Nilai dipecah per 1500 karakter karena batas ukuran per item Secure Store.
+ *  - Sesi lama di AsyncStorage dipindahkan otomatis agar pengguna tidak logout.
+ *  - Bila Secure Store gagal di perangkat tertentu, jatuh ke AsyncStorage
+ *    supaya aplikasi tetap bisa login.
+ */
+const CHUNK_SIZE = 1500;
+const safeKey = (key: string) => key.replace(/[^A-Za-z0-9._-]/g, '_');
+
+async function secureRemove(key: string): Promise<void> {
+  const base = safeKey(key);
+  const count = Number((await SecureStore.getItemAsync(`${base}.n`)) ?? 0);
+  for (let i = 0; i < count; i += 1) await SecureStore.deleteItemAsync(`${base}.${i}`);
+  await SecureStore.deleteItemAsync(`${base}.n`);
+}
+
+const secureStorage = {
+  async getItem(key: string): Promise<string | null> {
+    try {
+      const base = safeKey(key);
+      const count = Number((await SecureStore.getItemAsync(`${base}.n`)) ?? 0);
+      if (count > 0) {
+        const parts: string[] = [];
+        for (let i = 0; i < count; i += 1) {
+          parts.push((await SecureStore.getItemAsync(`${base}.${i}`)) ?? '');
+        }
+        return parts.join('');
+      }
+
+      // Migrasi sesi lama dari AsyncStorage (sekali jalan).
+      const legacy = await AsyncStorage.getItem(key);
+      if (legacy !== null) {
+        await secureStorage.setItem(key, legacy);
+        await AsyncStorage.removeItem(key);
+      }
+      return legacy;
+    } catch {
+      return AsyncStorage.getItem(key);
+    }
+  },
+
+  async setItem(key: string, value: string): Promise<void> {
+    try {
+      await secureRemove(key);
+      const base = safeKey(key);
+      const chunks: string[] = [];
+      for (let start = 0; start < value.length; start += CHUNK_SIZE) {
+        chunks.push(value.slice(start, start + CHUNK_SIZE));
+      }
+      for (let i = 0; i < chunks.length; i += 1) {
+        await SecureStore.setItemAsync(`${base}.${i}`, chunks[i]);
+      }
+      await SecureStore.setItemAsync(`${base}.n`, String(chunks.length));
+    } catch {
+      await AsyncStorage.setItem(key, value);
+    }
+  },
+
+  async removeItem(key: string): Promise<void> {
+    try {
+      await secureRemove(key);
+    } catch {
+      // lanjut: tetap bersihkan salinan AsyncStorage di bawah
+    }
+    await AsyncStorage.removeItem(key);
+  },
+};
+
+type PersistenceStorage = typeof secureStorage;
+
 // getReactNativePersistence hanya ada di entrypoint React Native milik firebase/auth,
 // jadi tipenya tidak selalu terbaca TypeScript. Diambil lewat namespace + cast
 // agar aman di kedua kondisi (tanpa @ts-expect-error yang bisa jadi error sendiri).
 const { getReactNativePersistence } = FirebaseAuth as unknown as {
-  getReactNativePersistence: (storage: typeof AsyncStorage) => FirebaseAuth.Persistence;
+  getReactNativePersistence: (storage: PersistenceStorage) => FirebaseAuth.Persistence;
 };
 
 function createAuth(appInstance: typeof app): Auth {
@@ -68,7 +144,7 @@ function createAuth(appInstance: typeof app): Auth {
   try {
     // Persistence ini kompatibel dengan React Native + Expo Go.
     return initializeAuth(appInstance, {
-      persistence: getReactNativePersistence(AsyncStorage),
+      persistence: getReactNativePersistence(secureStorage),
     });
   } catch {
     // Fast Refresh bisa membuat Auth sudah terdaftar lebih dulu.

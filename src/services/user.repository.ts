@@ -27,6 +27,10 @@ export class UserRepository {
     await updateDoc(doc(db, Collections.USERS, uid), { role });
   }
 
+  async updateDisplayName(uid: string, displayName: string): Promise<void> {
+    await updateDoc(doc(db, Collections.USERS, uid), { displayName });
+  }
+
   listenById(
     uid: string,
     callback: (user: UserModel | null) => void,

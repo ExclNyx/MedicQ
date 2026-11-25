@@ -19,6 +19,7 @@ import { QueueCard } from '@/components/ui/QueueCard';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { useColors } from '@/hooks/useMedicQTheme';
 import { useAuthStore } from '@/hooks/useAuthStore';
+import { usePatientAlerts } from '@/hooks/usePatientAlerts';
 import { usePatientQueue } from '@/hooks/usePatientQueue';
 import { authService } from '@/services/auth.service';
 
@@ -28,6 +29,9 @@ export default function PatientHomeScreen() {
   const user = useAuthStore((state) => state.user);
   const { myRegistration, myQueue, position, currentServing, aheadQueues, isLoading, error } = usePatientQueue(user?.uid);
   const [refreshHint, setRefreshHint] = useState(false);
+
+  // PRD F-P06: haptics + notifikasi saat nomor di depan / nomor sendiri dipanggil.
+  usePatientAlerts(myQueue, position, aheadQueues);
 
   const todayLabel = format(new Date(), 'EEEE, d MMMM yyyy', { locale: id });
 
@@ -181,6 +185,21 @@ export default function PatientHomeScreen() {
             <View style={styles.flex}>
               <Text style={[styles.quickTitle, { color: c.onSurface }]}>Riwayat Kunjungan</Text>
               <Text style={[styles.quickSub, { color: c.onSurfaceVariant }]}>Lihat kunjungan sebelumnya</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={c.onSurfaceVariant} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.quickRow, { backgroundColor: c.surface, borderColor: c.cardBorder }]}
+            onPress={() => router.push('/(auth)/edit-profile')}
+            activeOpacity={0.8}
+          >
+            <View style={[styles.quickIcon, { backgroundColor: c.surfaceSoft }]}> 
+              <Ionicons name="person-outline" size={20} color={c.primary} />
+            </View>
+            <View style={styles.flex}>
+              <Text style={[styles.quickTitle, { color: c.onSurface }]}>Ubah Profil</Text>
+              <Text style={[styles.quickSub, { color: c.onSurfaceVariant }]}>Perbarui nama, alamat, dan nomor HP</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={c.onSurfaceVariant} />
           </TouchableOpacity>

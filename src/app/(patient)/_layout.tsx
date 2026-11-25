@@ -70,7 +70,6 @@ export default function PatientLayout() {
       }}
     >
       <Stack.Screen name="home" />
-      <Stack.Screen name="register-visit" options={{ presentation: 'modal' }} />
       <Stack.Screen name="queue-status" />
       <Stack.Screen name="history" />
     </Stack>

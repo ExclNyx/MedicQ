@@ -1,6 +1,6 @@
-import { Redirect, Stack } from 'expo-router';
-import { useColors } from '@/hooks/useMedicQTheme';
-import { useAuthStore } from '@/hooks/useAuthStore';
+import { useAuthStore } from "@/hooks/useAuthStore";
+import { useColors } from "@/hooks/useMedicQTheme";
+import { Redirect, Stack } from "expo-router";
 
 export default function AdminLayout() {
   const c = useColors();
@@ -13,11 +13,11 @@ export default function AdminLayout() {
     return <Redirect href="/(auth)/login" />;
   }
 
-  if (user.role !== 'admin') {
-    if (user.role === 'staff') {
+  if (user.role !== "admin") {
+    if (user.role === "staff") {
       return <Redirect href="/(staff)/dashboard" />;
     }
-    if (user.role === 'patient') {
+    if (user.role === "patient") {
       return <Redirect href="/(auth)/patient-access" />;
     }
     return <Redirect href="/(auth)/login" />;
@@ -28,7 +28,7 @@ export default function AdminLayout() {
       screenOptions={{
         headerShown: false,
         contentStyle: { backgroundColor: c.background },
-        animation: 'fade',
+        animation: "fade",
       }}
     >
       <Stack.Screen name="dashboard" />

@@ -1,7 +1,7 @@
-import { registrationRepository } from '@/services/registration.repository';
-import { patientRepository } from '@/services/patient.repository';
-import { RegistrationModel } from '@/types';
-import { getTodayString } from '@/services/firebase';
+import { getTodayString } from "@/services/firebase";
+import { patientRepository } from "@/services/patient.repository";
+import { registrationRepository } from "@/services/registration.repository";
+import { RegistrationModel } from "@/types";
 
 export interface CreateRegistrationInput {
   patientId: string;
@@ -22,17 +22,17 @@ export class RegistrationService {
 
     // Check if patient already has a registration today
     const existing = await this.getPatientTodayRegistration(input.patientId);
-    if (existing && existing.status !== 'CANCELLED') {
-      throw new Error('Pasien sudah terdaftar hari ini');
+    if (existing && existing.status !== "CANCELLED") {
+      throw new Error("Pasien sudah terdaftar hari ini");
     }
 
     const id = await registrationRepository.create({
       patientId: input.patientId,
       patientName: input.patientName,
       visitDate: today,
-      status: 'REGISTRATION_PENDING',
+      status: "REGISTRATION_PENDING",
       complaints: [],
-      complaintNote: '',
+      complaintNote: "",
       serviceId: null,
       serviceName: null,
       queueId: null,
@@ -44,7 +44,9 @@ export class RegistrationService {
   }
 
   async verifyPatient(registrationId: string, staffId: string): Promise<void> {
-    await registrationRepository.updateStatus(registrationId, 'VERIFIED', { staffId });
+    await registrationRepository.updateStatus(registrationId, "VERIFIED", {
+      staffId,
+    });
     const reg = await registrationRepository.getById(registrationId);
     if (reg) {
       await patientRepository.setVerified(reg.patientId, true);
@@ -52,14 +54,20 @@ export class RegistrationService {
   }
 
   async updateComplaints(input: VerifyAndComplaintInput): Promise<void> {
-    await registrationRepository.updateStatus(input.registrationId, 'VERIFIED', {
-      staffId: input.staffId,
-      complaints: input.complaints,
-      complaintNote: input.complaintNote,
-    });
+    await registrationRepository.updateStatus(
+      input.registrationId,
+      "VERIFIED",
+      {
+        staffId: input.staffId,
+        complaints: input.complaints,
+        complaintNote: input.complaintNote,
+      },
+    );
   }
 
-  async getPatientTodayRegistration(patientId: string): Promise<RegistrationModel | null> {
+  async getPatientTodayRegistration(
+    patientId: string,
+  ): Promise<RegistrationModel | null> {
     return new Promise((resolve, reject) => {
       const unsub = registrationRepository.listenPatientToday(
         patientId,

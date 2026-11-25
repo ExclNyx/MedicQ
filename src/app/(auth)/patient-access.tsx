@@ -277,6 +277,7 @@ export default function PatientAccessScreen() {
             <Text style={[styles.tipText, { color: c.onSurfaceVariant }]}>Halaman antrean pasien belum dibuka sebelum petugas menerbitkan nomor antrean. Ini mencegah pasien masuk lebih awal tanpa proses verifikasi.</Text>
           </View>
 
+          <OutlineButton label="Ubah profil" icon="person-outline" onPress={() => router.push('/(auth)/edit-profile')} />
           <OutlineButton label="Keluar dari akun" icon="log-out-outline" tone="danger" onPress={logout} />
         </View>
       </ScrollView>

@@ -1,30 +1,57 @@
+import * as Haptics from 'expo-haptics';
+import { Alert, Platform } from 'react-native';
+
 /**
- * Presentasi MedicQ: notifikasi OS dan getaran dinonaktifkan sementara.
- * Pemantauan antrean tetap berjalan melalui listener Firestore di usePatientQueue.
- * API kecil ini dipertahankan agar pemanggil lama tidak membuat aplikasi crash.
- * Notifikasi bisa diaktifkan kembali saat membuat Development Build.
+ * Notifikasi + haptics untuk pasien (PRD F-P06).
+ *
+ * Sengaja TIDAK memuat expo-notifications: modul native-nya tidak ada di
+ * Expo Go Android dan di development build lama, sehingga import-nya memicu
+ * error "Cannot find native module 'ExpoTopicSubscriptionModule'".
+ *
+ *  - Haptics (expo-haptics) jalan di Expo Go dan development build.
+ *  - Pemberitahuan memakai Alert di dalam aplikasi.
+ *  - Semua pemanggilan dibungkus try/catch agar kegagalan perangkat tidak
+ *    membuat aplikasi crash.
+ *
+ * Untuk notifikasi di tray sistem, buat Development Build lalu tambahkan
+ * pemanggilan expo-notifications di showLocalNotification().
  */
+export type VibrationLevel = 'warning' | 'urgent' | 'called';
+
 export class NotificationService {
+  /** Dipertahankan agar pemanggil tidak berubah. Alert tidak butuh izin. */
   async prepare(): Promise<boolean> {
     return false;
   }
 
-  async showLocalNotification(
-    _title: string,
-    _body: string,
-  ): Promise<void> {
-    // Disabled for presentation build.
+  /** Tampilkan pemberitahuan di dalam aplikasi. */
+  async showLocalNotification(title: string, body: string): Promise<void> {
+    if (Platform.OS === 'web') return;
+    Alert.alert(title, body);
   }
 
-  async vibrate(
-    _level: 'warning' | 'urgent' | 'called',
-  ): Promise<void> {
-    // Disabled for presentation build.
+  /**
+   * warning = nomor di depan dipanggil, urgent = hampir giliran,
+   * called  = nomor pasien dipanggil.
+   */
+  async vibrate(level: VibrationLevel): Promise<void> {
+    if (Platform.OS === 'web') return;
+
+    try {
+      if (level === 'warning') {
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      } else if (level === 'urgent') {
+        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+      } else {
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      }
+    } catch (error) {
+      console.warn('[MedicQ] Haptics gagal:', error);
+    }
   }
 
-  onForegroundMessage(
-    _callback: (message: unknown) => void,
-  ): () => void {
+  onForegroundMessage(_callback: (message: unknown) => void): () => void {
     return () => {};
   }
 }

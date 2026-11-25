@@ -35,6 +35,12 @@
           "resizeMode": "contain",
           "backgroundColor": "#ffffff"
         }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "MedicQ memakai lokasi Anda untuk memastikan pendaftaran dilakukan di area puskesmas."
+        }
       ]
     ]
   }

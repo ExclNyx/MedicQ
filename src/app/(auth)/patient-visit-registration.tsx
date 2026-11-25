@@ -5,8 +5,11 @@ import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { OutlineButton } from '@/components/ui/OutlineButton';
+import { LocationPanel } from '@/components/location/LocationPanel';
 import { PatientHeader } from '@/components/ui/PatientHeader';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
+import { GEOFENCE_ENFORCED } from '@/constants/clinic';
+import { useClinicLocation } from '@/hooks/useClinicLocation';
 import { useColors } from '@/hooks/useMedicQTheme';
 import { useAuthStore } from '@/hooks/useAuthStore';
 import { registrationService } from '@/services/registration.service';
@@ -39,9 +42,11 @@ export default function PatientVisitRegistrationScreen() {
   const insets = useSafeAreaInsets();
   const user = useAuthStore((state) => state.user);
   const [loading, setLoading] = useState(false);
+  const loc = useClinicLocation();
+  const blocked = GEOFENCE_ENFORCED && !loc.inside;
 
   const handleSubmit = async () => {
-    if (!user || loading) return;
+    if (!user || loading || blocked) return;
     setLoading(true);
     try {
       await registrationService.createRegistration({
@@ -74,6 +79,8 @@ export default function PatientVisitRegistrationScreen() {
             <Text style={[styles.desc, { color: c.onSurfaceVariant }]}>Pendaftaran ini belum membuat nomor antrean. Nomor baru diterbitkan setelah petugas memverifikasi identitas, mencatat keluhan, dan menentukan poli.</Text>
           </View>
 
+          <LocationPanel {...loc} />
+
           <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.cardBorder }]}> 
             <Text style={[styles.sectionTitle, { color: c.onSurface }]}>Alur kunjungan</Text>
             <View style={styles.steps}>
@@ -99,7 +106,7 @@ export default function PatientVisitRegistrationScreen() {
             <Text style={[styles.tipText, { color: c.onSurfaceVariant }]}>Bawa KTP atau identitas resmi saat datang agar proses verifikasi lebih cepat.</Text>
           </View>
 
-          <PrimaryButton label="YA, DAFTAR SEKARANG" onPress={handleSubmit} loading={loading} />
+          <PrimaryButton label="YA, DAFTAR SEKARANG" onPress={handleSubmit} loading={loading} disabled={blocked} />
           <OutlineButton label="Batal" tone="danger" onPress={() => router.back()} />
         </View>
       </ScrollView>

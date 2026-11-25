@@ -17,6 +17,25 @@ function parseLocalDate(value: string): Date {
   return new Date(y, (m ?? 1) - 1, d ?? 1);
 }
 
+/** Label dan warna badge sesuai status pendaftaran yang sebenarnya. */
+function statusPresentation(
+  status: RegistrationModel["status"],
+  c: ReturnType<typeof useColors>,
+): { label: string; color: string; bg: string } {
+  switch (status) {
+    case "COMPLETED":
+      return { label: "Selesai", color: c.statusCompleted, bg: c.statusCompletedBg };
+    case "CANCELLED":
+      return { label: "Dibatalkan", color: c.statusSkipped, bg: c.statusSkippedBg };
+    case "QUEUED":
+      return { label: "Dalam Antrean", color: c.statusCalled, bg: c.statusCalledBg };
+    case "VERIFIED":
+      return { label: "Terverifikasi", color: c.statusServing, bg: c.statusServingBg };
+    default:
+      return { label: "Menunggu Verifikasi", color: c.statusWaiting, bg: c.statusWaitingBg };
+  }
+}
+
 export default function HistoryScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
@@ -91,7 +110,7 @@ export default function HistoryScreen() {
               Belum ada riwayat
             </Text>
             <Text style={[styles.emptyText, { color: c.onSurfaceVariant }]}>
-              {loadError ?? 'Kunjungan yang sudah selesai akan muncul di sini.'}
+              {loadError ?? 'Kunjungan Anda akan muncul di sini setelah mendaftar.'}
             </Text>
           </View>
         }
@@ -103,6 +122,7 @@ export default function HistoryScreen() {
               locale: id,
             },
           );
+          const badge = statusPresentation(item.status, c);
           return (
             <View
               style={[
@@ -134,9 +154,9 @@ export default function HistoryScreen() {
                       {dateLabel}
                     </Text>
                   </View>
-                  <View style={[styles.badge, { backgroundColor: item.status === 'CANCELLED' ? c.statusSkippedBg : c.statusCompletedBg }]}>
-                    <Text style={{ fontSize: 11, color: item.status === 'CANCELLED' ? c.statusSkipped : c.statusCompleted, fontWeight: '600' }}>
-                      {item.status === 'CANCELLED' ? 'Dibatalkan' : 'Selesai'}
+                  <View style={[styles.badge, { backgroundColor: badge.bg }]}>
+                    <Text style={{ fontSize: 11, color: badge.color, fontWeight: '600' }}>
+                      {badge.label}
                     </Text>
                   </View>
                 </View>
@@ -160,7 +180,7 @@ export default function HistoryScreen() {
                     Poli Tujuan
                   </Text>
                   <Text style={[styles.metaValue, { color: c.onSurface }]}>
-                    {item.serviceName}
+                    {item.serviceName ?? "Belum ditentukan"}
                   </Text>
                 </View>
 
@@ -171,6 +191,11 @@ export default function HistoryScreen() {
                     Keluhan
                   </Text>
                   <View style={styles.chipsRow}>
+                    {item.complaints.length === 0 ? (
+                      <Text style={[styles.metaLabel, { color: c.onSurfaceVariant }]}>
+                        Belum dicatat petugas
+                      </Text>
+                    ) : null}
                     {item.complaints.map((complaint) => (
                       <View
                         key={complaint}
