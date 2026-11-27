@@ -54,7 +54,7 @@ Puskesmas tradisional mengandalkan sistem antrean manual (kertas/papan tulis), y
 
 | ID | Fitur | Deskripsi |
 |----|-------|-----------|
-| **F-ST01** | Login Petugas | Petugas login dengan akun yang role-nya diubah ke `"staff"` di Firebase Firestore. |
+| **F-ST01** | Login Petugas | Petugas login dengan akun yang role-nya diubah ke `"staff"` di Supabase PostgreSQL. |
 | **F-ST02** | Dashboard Verifikasi | Petugas melihat tab "Verifikasi" dengan daftar `REGISTRATION_PENDING` dan `VERIFIED` (menunggu pilih poli). |
 | **F-ST03** | Verifikasi Pasien | Petugas klik pasien → lihat data diri (NIK, nama, tanggal lahir) → klik "Verifikasi" untuk ubah status ke `VERIFIED`. |
 | **F-ST04** | Pencatatan Keluhan | Petugas melihat keluhan yang dipilih pasien, dapat menambah catatan khusus, dan pilih poli tujuan (Poli Umum, Gigi, KIA, Lansia, Lainnya). |
@@ -72,16 +72,16 @@ Puskesmas tradisional mengandalkan sistem antrean manual (kertas/papan tulis), y
 |----|-------|-----------|
 | **F-D01** | Tampilan Nomor Dipanggil | Display menampilkan nomor yang sedang dilayani (SERVING) dalam huruf besar + warna menonjol. |
 | **F-D02** | Daftar Berikutnya | Display menampilkan 5–10 nomor berikutnya dalam antrean (status WAITING) dalam urutan sequence. |
-| **F-D03** | Update Realtime | Saat petugas "PANGGIL BERIKUTNYA", display otomatis update dalam <1 detik (via Firestore listener). |
+| **F-D03** | Update Realtime | Saat petugas "PANGGIL BERIKUTNYA", display otomatis update dalam <1 detik (via Supabase Realtime subscription). |
 | **F-D04** | Suara/Notifikasi (Future) | (Out of scope v1.0) Speaker untuk panggilan audio nomor yang dipanggil. |
 
 ### 4.4 Fitur Sistem (F-SYS)
 
 | ID | Fitur | Deskripsi |
 |----|-------|-----------|
-| **F-SYS01** | State Synchronization | Zustand (client) + Firestore (server) menjaga data tetap konsisten di semua perangkat/aplikasi. |
+| **F-SYS01** | State Synchronization | Zustand (client) + Supabase PostgreSQL (server) menjaga data tetap konsisten di semua perangkat/aplikasi. |
 | **F-SYS02** | Offline Resilience | Aplikasi tetap menampilkan data terakhir saat offline; sync otomatis saat online kembali. |
-| **F-SYS03** | Firestore Security Rules | Hanya pasien sendiri dapat baca data mereka; petugas dapat baca/update antrean poli mereka; display hanya baca data publik. |
+| **F-SYS03** | Supabase Row Level Security (RLS) | Hanya pasien sendiri dapat baca data mereka; petugas dapat baca/update antrean poli mereka; display hanya baca data publik. |
 
 ---
 
@@ -126,10 +126,10 @@ Puskesmas tradisional mengandalkan sistem antrean manual (kertas/papan tulis), y
 |---------|-----------|--------|
 | **Frontend** | Expo + React Native 0.86 | Cross-platform (iOS/Android), rapid development, single codebase |
 | **Navigation** | Expo Router v4 | File-based routing, typed routes, nested layouts untuk auth/staff/patient/display |
-| **State Mgmt** | Zustand | Lightweight, minimal boilerplate, mudah sync dengan Firestore |
-| **Backend** | Firebase (Realtime) | Auth, Firestore (NoSQL), Messaging (notifikasi), Haptics (expo-haptics) |
-| **Auth** | Firebase Auth + Secure Store | Email/password, token aman di device storage |
-| **Notifications** | Firebase Messaging + expo-notifications | Push notifikasi + local haptics |
+| **State Mgmt** | Zustand | Lightweight, minimal boilerplate, mudah sync dengan Supabase |
+| **Backend** | Supabase | Auth, PostgreSQL, Realtime; Haptics (expo-haptics) |
+| **Auth** | Supabase Auth + Expo SecureStore | Email/password, token aman di device storage |
+| **Notifications** | expo-notifications (notifikasi perangkat) | Push notifikasi + local haptics |
 | **Haptics** | expo-haptics | Vibration feedback saat nomor dipanggil |
 | **UI Components** | React Native + react-native-paper | Material Design 3, accessible, responsive |
 | **Linting** | expo lint | Static code quality |
@@ -137,7 +137,7 @@ Puskesmas tradisional mengandalkan sistem antrean manual (kertas/papan tulis), y
 
 ---
 
-## 7. Skema Database (Firestore)
+## 7. Skema Database (Supabase PostgreSQL)
 
 ### Collections & Documents
 
@@ -158,8 +158,8 @@ Puskesmas tradisional mengandalkan sistem antrean manual (kertas/papan tulis), y
 ### ✅ Dalam Scope
 
 - 3 aktor: Pasien, Petugas, Display Board
-- Registrasi dan login dengan Firebase Auth
-- Real-time antrean dengan Firestore listeners
+- Registrasi dan login dengan Supabase Auth
+- Real-time antrean dengan Supabase Realtime subscriptions
 - Notifikasi lokal + haptics (expo-notifications, expo-haptics)
 - Registrasi manual oleh petugas
 - Verifikasi identitas data diri
@@ -212,9 +212,9 @@ Puskesmas tradisional mengandalkan sistem antrean manual (kertas/papan tulis), y
 - [ ] Zero memory leaks pada long session (1+ jam)
 
 ### Security
-- [ ] Firebase security rules validated; pasien hanya baca data mereka
+- [ ] Supabase RLS policies validated; pasien hanya baca data mereka
 - [ ] Token stored di Secure Store, bukan AsyncStorage
-- [ ] Passwords hashed via Firebase Auth
+- [ ] Passwords hashed via Supabase Auth
 - [ ] No secrets hardcoded di source
 
 ### UX/UI
@@ -225,7 +225,7 @@ Puskesmas tradisional mengandalkan sistem antrean manual (kertas/papan tulis), y
 
 ### Deployment
 - [ ] Expo config valid; build tanpa error
-- [ ] Firebase project + Firestore rules setup di production
+- [ ] Supabase project + RLS policies setup di production
 - [ ] APK/IPA distributable via EAS
 - [ ] Release notes + user manual tersedia
 
@@ -235,17 +235,17 @@ Puskesmas tradisional mengandalkan sistem antrean manual (kertas/papan tulis), y
 
 | Risiko | Dampak | Mitigasi |
 |--------|--------|----------|
-| **Firestore quota/cost meningkat** | Budget membengkak jika realtime listeners tidak optimal | Batch queries, index creation, implement rate limiting, monitor billing |
-| **Firebase outage** | Antrean tidak berfungsi saat down | Graceful offline mode (read cache), komunikasi IT puskesmas |
+| **Supabase database/realtime load meningkat** | Budget membengkak jika realtime listeners tidak optimal | Batch queries, index creation, implement rate limiting, monitor billing |
+| **Supabase outage** | Antrean tidak berfungsi saat down | Graceful offline mode (read cache), komunikasi IT puskesmas |
 | **Notifikasi terlambat** | Pasien terlewat panggilan | FCM testing comprehensif, fallback UI polling (optional), device testing |
-| **Data corruption** | Nomor antrean duplikat/hilang | Firestore transactions untuk atomicity, backup + recovery plan |
+| **Data corruption** | Nomor antrean duplikat/hilang | PostgreSQL transaction/RPC untuk atomicity, backup + recovery plan |
 | **Petugas salah input data pasien** | Verifikasi gagal, antrean kacau | Validation rules, UI hints, confirm dialog sebelum buat antrean |
-| **Scalability: 100+ pasien/hari** | App slow, Firestore throttle | Load testing early, pagination antrean, archival strategy untuk registrations lama |
-| **Device compatibility** | Beberapa device tidak support Firebase SDK | Target Android API 26+, iOS 13.4+, test di 3+ devices |
-| **Privacy data NIK terekspos** | GDPR/data protection breach | Firestore rules strict, encryption at rest via Firebase, audit log |
+| **Scalability: 100+ pasien/hari** | App slow, PostgreSQL/Realtime capacity limits | Load testing early, pagination antrean, archival strategy untuk registrations lama |
+| **Device compatibility** | Beberapa device tidak support Supabase SDK | Target Android API 26+, iOS 13.4+, test di 3+ devices |
+| **Privacy data NIK terekspos** | GDPR/data protection breach | Supabase RLS strict, database encryption at rest, audit log |
 
 ---
 
 ## 12. Kesimpulan
 
-**PuskesmasQueue v1.0** adalah sistem antrean puskesmas realtime dengan core features: registrasi pasien, verifikasi petugas, antrean digital, notifikasi haptics, dan display board TV. Dibangun dengan Expo + Firebase untuk kecepatan delivery dan maintainability. Roadmap 10 sprint menuju GA release dengan fokus pada reliability, security, dan UX.
+**PuskesmasQueue v1.0** adalah sistem antrean puskesmas realtime dengan core features: registrasi pasien, verifikasi petugas, antrean digital, notifikasi haptics, dan display board TV. Dibangun dengan Expo + Supabase untuk kecepatan delivery dan maintainability. Roadmap 10 sprint menuju GA release dengan fokus pada reliability, security, dan UX.

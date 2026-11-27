@@ -14,7 +14,7 @@ interface Props {
 /**
  * Papan antrean TV ruang tunggu (PRD F-D01–D03).
  * Nomor dipanggil sangat besar; daftar berikutnya 5–10 nomor.
- * Update realtime lewat props dari Firestore listener.
+ * Update realtime lewat props dari Supabase Realtime listener.
  */
 export function DisplayBoard({ service, currentQueue, nextQueues }: Props) {
   const serviceName = service?.name?.toUpperCase() ?? 'ANTREAN';

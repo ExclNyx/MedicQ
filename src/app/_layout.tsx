@@ -1,10 +1,10 @@
 import * as Network from "expo-network";
-import { Stack } from "expo-router";
+import { Redirect, Stack, useRouter, useSegments } from "expo-router";
 import { useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
-import { useAuth } from "@/hooks/useAuth";
-import { ThemeProvider, useColors } from "@/hooks/useMedicQTheme";
+import { AuthProvider, useAuth } from "@/hooks/useAuth";
+import { ThemeProvider, useColors } from "../hooks/useMedicQTheme";
 
 function NetworkStatusBanner() {
   const c = useColors();
@@ -61,9 +61,103 @@ function NetworkStatusBanner() {
   );
 }
 
-function AuthSessionSync() {
-  useAuth();
-  return null;
+function RouteGuard() {
+  const { user, isLoading, isInitialized } = useAuth();
+  const segments = useSegments() as string[];
+  const router = useRouter();
+  const c = useColors();
+  const root = segments[0];
+  const second = segments[1];
+  const isAuthGroup = root === "(auth)";
+  const isPublicAuthRoute =
+    isAuthGroup &&
+    (second === "login" || second === "register" || second === "demo");
+  const isLoginOrRegister =
+    isAuthGroup && (second === "login" || second === "register");
+  const needsAuthentication =
+    root !== "explore" && root !== "display" && !isPublicAuthRoute;
+
+  useEffect(() => {
+    if (!isInitialized || isLoading) return;
+
+    if (!user && needsAuthentication) return; // Redirect direnderkan di bawah setelah status sesi diketahui.
+
+    if (
+      user &&
+      (root === "(patient)" ||
+        root === "(staff)" ||
+        root === "(admin)" ||
+        root === "index")
+    ) {
+      if (root === "(patient)" && user.role !== "patient") {
+        router.replace(
+          user.role === "admin" ? "/(admin)/dashboard" : "/(staff)/dashboard",
+        );
+      } else if (root === "(staff)" && user.role !== "staff") {
+        router.replace(
+          user.role === "admin"
+            ? "/(admin)/dashboard"
+            : "/(auth)/patient-access",
+        );
+      } else if (root === "(admin)" && user.role !== "admin") {
+        router.replace(
+          user.role === "staff"
+            ? "/(staff)/dashboard"
+            : "/(auth)/patient-access",
+        );
+      } else if (root === "index") {
+        router.replace(
+          user.role === "admin"
+            ? "/(admin)/dashboard"
+            : user.role === "staff"
+              ? "/(staff)/dashboard"
+              : "/(auth)/patient-access",
+        );
+      }
+      return;
+    }
+
+    if (user && isLoginOrRegister) {
+      router.replace(
+        user.role === "admin"
+          ? "/(admin)/dashboard"
+          : user.role === "staff"
+            ? "/(staff)/dashboard"
+            : "/(auth)/patient-access",
+      );
+      return;
+    }
+
+    // Halaman profil/pendaftaran dalam grup auth hanya untuk role pasien.
+    if (user && isAuthGroup && !isPublicAuthRoute && user.role !== "patient") {
+      router.replace(
+        user.role === "admin" ? "/(admin)/dashboard" : "/(staff)/dashboard",
+      );
+    }
+  }, [
+    isInitialized,
+    isLoading,
+    user?.uid,
+    user?.role,
+    root,
+    second,
+    isLoginOrRegister,
+    isAuthGroup,
+    isPublicAuthRoute,
+    needsAuthentication,
+    router,
+  ]);
+
+  if (!isInitialized || isLoading) {
+    return (
+      <View style={[styles.authLoading, { backgroundColor: c.background }]}>
+        <ActivityIndicator size="large" color={c.primary} />
+      </View>
+    );
+  }
+
+  if (!user && needsAuthentication) return <Redirect href="/(auth)/login" />;
+  return <RootStack />;
 }
 
 function RootStack() {
@@ -89,13 +183,14 @@ function RootStack() {
 export default function RootLayout() {
   return (
     <ThemeProvider>
-      <AuthSessionSync />
-      <View style={styles.root}>
-        <NetworkStatusBanner />
-        <View style={styles.content}>
-          <RootStack />
+      <AuthProvider>
+        <View style={styles.root}>
+          <NetworkStatusBanner />
+          <View style={styles.content}>
+            <RouteGuard />
+          </View>
         </View>
-      </View>
+      </AuthProvider>
     </ThemeProvider>
   );
 }
@@ -104,6 +199,7 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
   },
+  authLoading: { flex: 1, alignItems: "center", justifyContent: "center" },
   content: {
     flex: 1,
   },

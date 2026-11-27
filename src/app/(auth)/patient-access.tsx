@@ -37,7 +37,7 @@ export default function PatientAccessScreen() {
   useEffect(() => {
     if (!isInitialized) return;
 
-    const uid = authService.getCurrentUser()?.uid ?? user?.uid;
+    const uid = user?.uid;
     if (!uid) {
       setCheckingProfile(false);
       setLoadingRegistration(false);
@@ -85,11 +85,9 @@ export default function PatientAccessScreen() {
         setRegistration(null);
         setLoadingRegistration(false);
         setRegistrationError(
-          code === 'failed-precondition'
-            ? 'Index Firestore untuk registrations belum aktif. Buka Firestore → Indexes dan tunggu status Enabled.'
-            : code === 'permission-denied'
-              ? 'Firestore menolak akses. Periksa Firestore Rules dan role pada users/{uid}.'
-              : 'Status pendaftaran tidak dapat dimuat. Periksa koneksi dan konfigurasi Firebase.',
+          code === '42501'
+            ? 'Supabase menolak akses. Periksa role akun dan kebijakan RLS.'
+            : 'Status pendaftaran tidak dapat dimuat. Periksa koneksi dan konfigurasi Supabase.',
         );
       },
     );
