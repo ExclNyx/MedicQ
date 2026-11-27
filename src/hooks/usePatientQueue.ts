@@ -6,30 +6,13 @@ import * as Network from "expo-network";
 import { useEffect, useRef, useState } from "react";
 
 function friendlyListenerError(error: Error): string {
-  const rawCode = (error as Error & { code?: string }).code ?? "";
-  const code = rawCode.split("/").pop();
-
-  switch (code) {
-    case "failed-precondition":
-      return "Data belum dapat dimuat karena indeks Firestore belum siap. Pastikan index registrations dan queues berstatus Enabled.";
-    case "permission-denied":
-      return "Akses Firestore ditolak (Firebase permission-denied). Periksa role pengguna dan Firestore Rules.";
-    case "unauthenticated":
-      return "Sesi pengguna tidak valid. Silakan login kembali.";
-    case "unavailable":
-      return "Firebase sedang tidak tersedia atau koneksi terputus. Periksa internet dan coba lagi.";
-    case "deadline-exceeded":
-      return "Waktu permintaan ke Firebase habis (timeout). Coba lagi.";
-    case "not-found":
-      return "Data yang diminta tidak ditemukan di Firestore.";
-    case "resource-exhausted":
-      return "Batas pemakaian atau kuota Firebase tercapai. Coba lagi nanti.";
-    default:
-      return (
-        error.message ||
-        "Tidak dapat memuat antrean. Periksa koneksi internet dan konfigurasi Firestore."
-      );
+  const code = (error as Error & { code?: string }).code ?? "";
+  if (code === "42501" || /row-level security|permission denied/i.test(error.message)) {
+    return "Akses database ditolak oleh RLS Supabase. Periksa role dan policy untuk data pasien.";
   }
+  if (/network|fetch/i.test(error.message)) return "Koneksi ke Supabase terputus. Periksa internet dan coba lagi.";
+  if (/timeout|timed out/i.test(error.message)) return "Waktu permintaan ke Supabase habis.";
+  return error.message || "Tidak dapat memuat antrean. Periksa koneksi dan konfigurasi Supabase.";
 }
 
 export const usePatientQueue = (patientId: string | undefined) => {

@@ -5,9 +5,9 @@
 - Notifikasi sistem, push notification, dan haptic dinonaktifkan sementara agar Expo Go tidak memuat `expo-notifications` saat runtime.
 - Route login pasien diarahkan ke **Akses Pasien** terlebih dahulu; pasien baru masuk Home setelah nomor antrean tersedia.
 - Role yang tidak valid tidak lagi dialihkan ke route pasien/petugas lain. Role harus persis `patient`, `staff`, atau `admin` di `users/{UID}`.
-- Navigasi otomatis setelah antrean dibuat dijaga agar snapshot Firestore berulang tidak memanggil `router.replace` berulang kali.
+- Navigasi otomatis setelah antrean dibuat dijaga agar event Supabase Realtime berulang tidak memanggil `router.replace` berulang kali.
 - Hook antrean mempertahankan listener queue saat `queueId` dan `serviceId` tidak berubah, untuk menghindari kartu antrean kosong sesaat saat registration snapshot diperbarui.
-- Listener Firestore memiliki callback error supaya masalah izin/index/koneksi tidak hanya menghasilkan uncaught snapshot listener.
+- Listener Supabase Realtime memiliki callback error supaya masalah izin/index/koneksi tidak hanya menghasilkan uncaught snapshot listener.
 - Query utama pendaftaran/antrean pada mode presentasi menyaring dan mengurutkan dataset kecil di sisi aplikasi agar mengurangi ketergantungan composite index.
 - React Compiler eksperimental dinonaktifkan untuk mengurangi variabel saat debugging.
 - File route duplikat `src/app/[slug].tsx` tidak ada; route dinamis Admin tetap di `src/app/(admin)/[slug].tsx`.
@@ -39,4 +39,4 @@ Pemeriksaan di atas adalah pemeriksaan statis. Aplikasi belum bisa dijalankan di
 
 ## Batasan mode presentasi
 
-Penyaringan/penyortiran lokal cocok untuk data demo yang kecil, bukan data produksi besar. Firestore Rules yang sudah dipublikasikan di Firebase Console tidak diubah otomatis hanya dengan mengekstrak ZIP. Jangan gunakan data pasien nyata untuk presentasi jika Rules masih mengizinkan pembacaan publik pada collection `queues`, karena dokumen queue saat ini menyimpan informasi identitas. Untuk produksi, pisahkan data display queue yang tidak sensitif dari data queue internal.
+Penyaringan/penyortiran lokal cocok untuk data demo yang kecil, bukan data produksi besar. Supabase RLS yang sudah dipublikasikan di Supabase Dashboard tidak diubah otomatis hanya dengan mengekstrak ZIP. Jangan gunakan data pasien nyata untuk presentasi jika Rules masih mengizinkan pembacaan publik pada tabel `queues`, karena dokumen queue saat ini menyimpan informasi identitas. Untuk produksi, pisahkan data display queue yang tidak sensitif dari data queue internal.

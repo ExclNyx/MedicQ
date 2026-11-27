@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { DisplayBoard } from '@/components/display/DisplayBoard';
 import { displayPalette } from '@/constants/colors';
-import { useStaffQueue } from '@/hooks/useStaffQueue';
+import { usePublicDisplayQueue } from '@/hooks/usePublicDisplayQueue';
 import { useLocalSearchParams } from 'expo-router';
 
 /** Layar TV ruang tunggu — buka di browser/TV via /display. */
@@ -11,8 +11,7 @@ export default function DisplayScreen() {
   const { serviceId } = useLocalSearchParams();
   const id = (serviceId as string) || 'poli_umum';
 
-  const { services, currentServing, waitingQueues } = useStaffQueue(id);
-  const displayService = services.find(s => s.id === id);
+  const { service: displayService, currentServing, waitingQueues } = usePublicDisplayQueue(id);
 
   return (
     <View style={styles.container}>

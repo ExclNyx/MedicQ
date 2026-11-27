@@ -7,7 +7,6 @@ import { FormField } from "@/components/ui/FormField";
 import { PrimaryButton } from "@/components/ui/PrimaryButton";
 import { useAuthStore } from "@/hooks/useAuthStore";
 import { useColors } from "@/hooks/useMedicQTheme";
-import { authService } from "@/services/auth.service";
 import { patientService } from "@/services/patient.service";
 import type { PatientModel } from "@/types";
 
@@ -35,7 +34,7 @@ export default function EditProfileScreen() {
   const [errors, setErrors] = useState<Errors>({});
   const [values, setValues] = useState({ fullName: "", address: "", phone: "" });
 
-  const uid = authService.getCurrentUser()?.uid ?? user?.uid;
+  const uid = user?.uid;
 
   useEffect(() => {
     let active = true;

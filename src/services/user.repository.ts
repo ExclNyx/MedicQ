@@ -1,34 +1,61 @@
-import { doc, getDoc, setDoc, updateDoc, onSnapshot, serverTimestamp } from 'firebase/firestore';
-import { db, Collections, fromFirestore } from '@/services/firebase';
+import { supabase } from '@/lib/supabase';
 import { isUserRole, type UserModel, type UserRole } from '@/types';
+import { toDate } from '@/lib/date';
 
-function mapUser(uid: string, raw: Record<string, unknown>): UserModel | null {
-  const data = fromFirestore(raw) as Record<string, unknown>;
-  if (!isUserRole(data.role)) return null;
-  // Keep the Firebase Auth UID authoritative; never trust a stored uid field.
-  return { ...data, uid } as unknown as UserModel;
+type UserRow = {
+  id: string;
+  email: string;
+  role: string;
+  displayName: string;
+  createdAt: string;
+};
+
+function mapUser(row: UserRow | null): UserModel | null {
+  if (!row || !isUserRole(row.role)) return null;
+  return {
+    uid: row.id,
+    email: row.email,
+    role: row.role,
+    displayName: row.displayName ?? '',
+    createdAt: toDate(row.createdAt),
+  };
 }
 
 export class UserRepository {
   async getById(uid: string): Promise<UserModel | null> {
-    const snapshot = await getDoc(doc(db, Collections.USERS, uid));
-    if (!snapshot.exists()) return null;
-    return mapUser(snapshot.id, snapshot.data() as Record<string, unknown>);
+    const { data, error } = await supabase
+      .from('users')
+      .select('*')
+      .eq('id', uid)
+      .maybeSingle();
+    if (error) throw error;
+    return mapUser(data as UserRow | null);
   }
 
   async create(uid: string, data: Omit<UserModel, 'uid' | 'createdAt'>): Promise<void> {
-    await setDoc(doc(db, Collections.USERS, uid), {
-      ...data,
-      createdAt: serverTimestamp(),
-    });
+    const { error } = await supabase.from('users').upsert(
+      {
+        id: uid,
+        email: data.email,
+        role: data.role,
+        displayName: data.displayName,
+      },
+      { onConflict: 'id' },
+    );
+    if (error) throw error;
   }
 
   async updateRole(uid: string, role: UserRole): Promise<void> {
-    await updateDoc(doc(db, Collections.USERS, uid), { role });
+    const { error } = await supabase.from('users').update({ role }).eq('id', uid);
+    if (error) throw error;
   }
 
   async updateDisplayName(uid: string, displayName: string): Promise<void> {
-    await updateDoc(doc(db, Collections.USERS, uid), { displayName });
+    const { error } = await supabase
+      .from('users')
+      .update({ displayName })
+      .eq('id', uid);
+    if (error) throw error;
   }
 
   listenById(
@@ -36,23 +63,34 @@ export class UserRepository {
     callback: (user: UserModel | null) => void,
     onError?: (error: Error) => void,
   ): () => void {
-    return onSnapshot(
-      doc(db, Collections.USERS, uid),
-      (snapshot) => {
-        callback(
-          snapshot.exists()
-            ? mapUser(snapshot.id, snapshot.data() as Record<string, unknown>)
-            : null,
-        );
-      },
-      (error) => {
-        // Always consume listener errors. Without this callback Firestore logs an
-        // "Uncaught Error in snapshot listener" and the app may stay on a loader.
-        console.warn('[MedicQ] Tidak dapat memuat profil pengguna:', error.message);
-        if (onError) onError(error);
-        else callback(null);
-      },
-    );
+    let active = true;
+    const load = async () => {
+      try {
+        const user = await this.getById(uid);
+        if (active) callback(user);
+      } catch (error) {
+        if (active) onError?.(error as Error);
+      }
+    };
+
+    const channel = supabase
+      .channel(`medicq-user-${uid}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'users', filter: `id=eq.${uid}` },
+        () => void load(),
+      )
+      .subscribe((status, error) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          onError?.(error instanceof Error ? error : new Error('Realtime profil Supabase terputus.'));
+        }
+      });
+
+    void load();
+    return () => {
+      active = false;
+      void supabase.removeChannel(channel);
+    };
   }
 }
 

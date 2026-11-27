@@ -6,7 +6,7 @@ Project ini dirapikan agar folder utama source cukup lima: `app`, `components`, 
 
 - `src/app/`: halaman dan routing Expo Router. Cari layar Admin di `(admin)`, Petugas di `(staff)`, Pasien di `(patient)`, dan login/registrasi di `(auth)`.
 - `src/components/`: UI yang dipakai lebih dari satu halaman. `ui/` berisi tombol/form/header/kartu, `staff/` berisi item daftar khusus petugas, dan `display/` berisi papan antrean monitor.
-- `src/services/`: logika fitur dan operasi data. File `*.service.ts` berisi alur bisnis, sedangkan `*.repository.ts` berisi akses Firestore. Keduanya berada di satu folder supaya mudah ditemukan.
+- `src/services/`: logika fitur dan operasi data. File `*.service.ts` berisi alur bisnis, sedangkan `*.repository.ts` berisi akses Supabase PostgreSQL. Keduanya berada di satu folder supaya mudah ditemukan.
 - `src/hooks/`: React Hooks, penyedia tema MedicQ, dan Zustand store (`useAuthStore.ts`, `useQueueStore.ts`).
 - `src/constants/`: satu lokasi untuk palet warna utama, daftar keluhan, dan pilihan poli (`poli-options.ts`).
 - `src/types.ts`: tipe/model yang digunakan bersama oleh layar dan layanan.
@@ -17,7 +17,7 @@ Project ini dirapikan agar folder utama source cukup lima: `app`, `components`, 
 - Desain komponen yang dipakai banyak layar: ubah file komponen terkait, misalnya `src/components/ui/PrimaryButton.tsx`.
 - Warna umum MedicQ: ubah nilai pada `src/constants/colors.ts` dan pilihan poli di `src/constants/poli-options.ts`. Palet `light` dan `dark` berada dalam objek `palette`; komponen yang memakai `useColors()` akan mengambil warna sesuai mode aktif.
 - Warna papan monitor TV: ubah bagian `displayPalette` dalam file warna yang sama.
-- Data antrean/layanan: logika ada pada file `*.service.ts`; operasi Firestore ada pada file `*.repository.ts` dalam folder `src/services/`.
+- Data antrean/layanan: logika ada pada file `*.service.ts`; operasi Supabase ada pada file `*.repository.ts` dalam folder `src/services/`.
 
 ## Tentang styling
 
@@ -25,4 +25,4 @@ Tidak ada file CSS terpisah untuk setiap halaman. Itu disengaja: `StyleSheet.cre
 
 ## Catatan aman
 
-Import lokal memakai alias `@/` untuk menunjuk ke bagian `src/`. Jika memindahkan file, periksa import terkait sebelum menjalankan aplikasi. Konfigurasi Firebase dan alur data tidak sengaja diubah dalam refactor ini.
+Import lokal memakai alias `@/` untuk menunjuk ke bagian `src/`. Jika memindahkan file, periksa import terkait sebelum menjalankan aplikasi. Konfigurasi Supabase dipusatkan di src/lib/supabase.ts; alur layanan dan repository tetap pada folder yang sama.

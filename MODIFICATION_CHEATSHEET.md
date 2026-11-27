@@ -16,7 +16,7 @@ Look in `src/components/`. This can affect multiple screens, so check which page
 
 - Staff button and page display: `src/app/(staff)/dashboard.tsx`
 - Queue rules: `src/services/queue.service.ts`
-- Queue Firestore reads/writes: `src/services/queue.repository.ts`
+- Queue Supabase reads/writes: `src/services/queue.repository.ts`
 
 ## CSS or StyleSheet?
 

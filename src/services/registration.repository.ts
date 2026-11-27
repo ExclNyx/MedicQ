@@ -1,134 +1,107 @@
-import {
-  addDoc,
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
-import { db, Collections, fromFirestore, getTodayString } from '@/services/firebase';
-import { RegistrationModel, RegistrationStatus } from '@/types';
+import { supabase } from '@/lib/supabase';
+import { getTodayString, toDate } from '@/lib/date';
+import type { RegistrationModel, RegistrationStatus } from '@/types';
 
+type RegistrationRow = Record<string, any> & { id: string };
 type ListenerErrorHandler = (error: Error) => void;
+
+function mapRegistration(row: RegistrationRow): RegistrationModel {
+  return {
+    id: row.id,
+    patientId: row.patientId ?? '',
+    patientName: row.patientName ?? '',
+    visitDate: row.visitDate,
+    status: row.status,
+    complaints: row.complaints ?? [],
+    complaintNote: row.complaintNote ?? '',
+    serviceId: row.serviceId ?? null,
+    serviceName: row.serviceName ?? null,
+    queueId: row.queueId ?? null,
+    staffId: row.staffId ?? null,
+    isManual: Boolean(row.isManual),
+    createdAt: toDate(row.createdAt),
+    updatedAt: toDate(row.updatedAt),
+  };
+}
 
 function reportListenerError(scope: string, onError?: ListenerErrorHandler) {
   return (error: Error) => {
-    console.warn(`[MedicQ] Firestore listener ${scope} gagal:`, error.message);
+    console.warn(`[MedicQ] Supabase Realtime ${scope} gagal:`, error.message);
     onError?.(error);
   };
 }
 
-function mapRegistration(id: string, raw: Record<string, unknown>): RegistrationModel {
-  return { id, ...fromFirestore(raw) } as unknown as RegistrationModel;
-}
-
-function createdAtMs(registration: RegistrationModel): number {
-  const value = registration.createdAt;
-  return value instanceof Date ? value.getTime() : 0;
-}
-
 function newestFirst(items: RegistrationModel[]): RegistrationModel[] {
-  return [...items].sort((a, b) => createdAtMs(b) - createdAtMs(a));
+  return [...items].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 }
 
 export class RegistrationRepository {
   async create(data: Omit<RegistrationModel, 'id' | 'createdAt' | 'updatedAt'>): Promise<string> {
-    const ref = await addDoc(collection(db, Collections.REGISTRATIONS), {
+    const now = new Date().toISOString();
+    const { data: row, error } = await supabase.from('registrations').insert({
       ...data,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    return ref.id;
+      createdAt: now,
+      updatedAt: now,
+    }).select('id').single();
+    if (error) throw error;
+    return row.id;
   }
 
   async getById(id: string): Promise<RegistrationModel | null> {
-    const snap = await getDoc(doc(db, Collections.REGISTRATIONS, id));
-    if (!snap.exists()) return null;
-    return mapRegistration(snap.id, snap.data() as Record<string, unknown>);
+    const { data, error } = await supabase.from('registrations').select('*').eq('id', id).maybeSingle();
+    if (error) throw error;
+    return data ? mapRegistration(data as RegistrationRow) : null;
   }
 
-  async updateStatus(
-    id: string,
-    status: RegistrationStatus,
-    extra?: Partial<RegistrationModel>,
-  ): Promise<void> {
-    await updateDoc(doc(db, Collections.REGISTRATIONS, id), {
-      status,
-      ...extra,
-      updatedAt: serverTimestamp(),
-    });
+  async updateStatus(id: string, status: RegistrationStatus, extra?: Partial<RegistrationModel>): Promise<void> {
+    const payload: Record<string, unknown> = { ...extra, status, updatedAt: new Date().toISOString() };
+    delete payload.id;
+    delete payload.createdAt;
+    const { error } = await supabase.from('registrations').update(payload).eq('id', id);
+    if (error) throw error;
   }
 
-  // Presentation mode: query by a single indexed field, filter/sort small demo
-  // datasets in memory so users are not blocked by missing composite indexes.
-  listenPending(
-    callback: (registrations: RegistrationModel[]) => void,
+  private listenToday(
+    callback: (rows: RegistrationModel[]) => void,
     onError?: ListenerErrorHandler,
+    patientId?: string,
   ): () => void {
-    const today = getTodayString();
-    const q = query(
-      collection(db, Collections.REGISTRATIONS),
-      where('visitDate', '==', today),
-    );
-    return onSnapshot(q, (snap) => {
-      const items = snap.docs
-        .map((d) => mapRegistration(d.id, d.data() as Record<string, unknown>))
-        .filter((item) => item.status === 'REGISTRATION_PENDING');
-      callback(newestFirst(items).reverse());
-    }, reportListenerError('registrations pending', onError));
+    let active = true;
+    const load = async () => {
+      let query = supabase.from('registrations').select('*').eq('visitDate', getTodayString());
+      if (patientId) query = query.eq('patientId', patientId);
+      const { data, error } = await query;
+      if (error) throw error;
+      if (active) callback(newestFirst((data ?? []).map((row) => mapRegistration(row as RegistrationRow))));
+    };
+    const channel = supabase.channel(`medicq-registrations-${patientId ?? 'staff'}-${Math.random().toString(36).slice(2)}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'registrations' }, () => {
+        void load().catch((error) => reportListenerError('registrations', onError)(error as Error));
+      })
+      .subscribe((status, error) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') reportListenerError('registrations', onError)(error instanceof Error ? error : new Error('Realtime tidak tersedia.'));
+      });
+    void load().catch((error) => reportListenerError('registrations', onError)(error as Error));
+    return () => { active = false; void supabase.removeChannel(channel); };
   }
 
-  listenVerified(
-    callback: (registrations: RegistrationModel[]) => void,
-    onError?: ListenerErrorHandler,
-  ): () => void {
-    const today = getTodayString();
-    const q = query(
-      collection(db, Collections.REGISTRATIONS),
-      where('visitDate', '==', today),
-    );
-    return onSnapshot(q, (snap) => {
-      const items = snap.docs
-        .map((d) => mapRegistration(d.id, d.data() as Record<string, unknown>))
-        .filter((item) => item.status === 'VERIFIED');
-      callback(newestFirst(items).reverse());
-    }, reportListenerError('registrations verified', onError));
+  listenPending(callback: (rows: RegistrationModel[]) => void, onError?: ListenerErrorHandler): () => void {
+    return this.listenToday((rows) => callback(rows.filter((item) => item.status === 'REGISTRATION_PENDING').reverse()), onError);
   }
 
-  listenPatientToday(
-    patientId: string,
-    callback: (reg: RegistrationModel | null) => void,
-    onError?: ListenerErrorHandler,
-  ): () => void {
-    const today = getTodayString();
-    // Single-field query avoids a composite index on patientId + createdAt.
-    const q = query(
-      collection(db, Collections.REGISTRATIONS),
-      where('patientId', '==', patientId),
-    );
-    return onSnapshot(q, (snap) => {
-      const todayItems = snap.docs
-        .map((d) => mapRegistration(d.id, d.data() as Record<string, unknown>))
-        .filter((item) => item.visitDate === today);
-      callback(newestFirst(todayItems)[0] ?? null);
-    }, reportListenerError('registration pasien hari ini', onError));
+  listenVerified(callback: (rows: RegistrationModel[]) => void, onError?: ListenerErrorHandler): () => void {
+    return this.listenToday((rows) => callback(rows.filter((item) => item.status === 'VERIFIED').reverse()), onError);
+  }
+
+  listenPatientToday(patientId: string, callback: (registration: RegistrationModel | null) => void, onError?: ListenerErrorHandler): () => void {
+    return this.listenToday((rows) => callback(rows[0] ?? null), onError, patientId);
   }
 
   async getPatientHistory(patientId: string, limitCount = 20): Promise<RegistrationModel[]> {
-    // Sort locally for presentation-scale data rather than requiring a composite index.
-    const q = query(
-      collection(db, Collections.REGISTRATIONS),
-      where('patientId', '==', patientId),
-    );
-    const snap = await getDocs(q);
-    const items = snap.docs.map(
-      (d) => mapRegistration(d.id, d.data() as Record<string, unknown>),
-    );
-    return newestFirst(items).slice(0, limitCount);
+    const { data, error } = await supabase.from('registrations').select('*').eq('patientId', patientId)
+      .order('createdAt', { ascending: false }).limit(limitCount);
+    if (error) throw error;
+    return (data ?? []).map((row) => mapRegistration(row as RegistrationRow));
   }
 }
 

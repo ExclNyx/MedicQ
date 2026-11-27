@@ -209,7 +209,7 @@ export default function AdminDashboardScreen() {
           <View style={styles.sectionHeader}>
             <View style={styles.flex}>
               <Text style={[styles.sectionTitle, { color: c.onSurface }]}>Ringkasan Hari Ini</Text>
-              <Text style={[styles.sectionSub, { color: c.onSurfaceVariant }]}>Data live akan mengambil nilai langsung dari Firestore.</Text>
+              <Text style={[styles.sectionSub, { color: c.onSurfaceVariant }]}>Data live akan mengambil nilai langsung dari Supabase.</Text>
             </View>
             <View style={[styles.adminBadge, { backgroundColor: c.primaryContainer }]}>
               <Ionicons name="shield-checkmark-outline" size={16} color={c.primary} />

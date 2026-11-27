@@ -18,7 +18,7 @@ src/
 │  └─ display/      papan antrean TV
 ├─ constants/    colors.ts (SEMUA warna), poli-options.ts (daftar poli), complaints.ts (daftar keluhan)
 ├─ hooks/        useMedicQTheme (tema), useAuth/useAuthStore (login), useQueueStore, usePatientQueue, useStaffQueue, useQueueActions
-├─ services/     *.service.ts = aturan bisnis, *.repository.ts = baca/tulis Firestore, firebase.ts = koneksi
+├─ services/     *.service.ts = aturan bisnis, *.repository.ts = baca/tulis Supabase, lib/supabase.ts = koneksi
 └─ types.ts      Tipe data (PatientModel, QueueModel, dst.)
 ```
 
@@ -40,7 +40,7 @@ src/
 | Cara data antrean dibaca/ditulis | `services/queue.repository.ts` |
 | Login / logout / daftar akun | `services/auth.service.ts` |
 | Pindah halaman sesuai role | `_layout.tsx` di folder rute terkait, dan `app/index.tsx` |
-| Aturan keamanan Firestore | `firestore.rules` (lalu Publish di Firebase Console) |
+| Aturan keamanan Supabase (RLS) | `supabase/schema.sql` (jalankan di Supabase SQL Editor) |
 
 ## Aturan emas agar tidak error saat ganti warna / live coding
 
@@ -65,5 +65,5 @@ npm run lint
 
 - `docs/PRD.md`: kebutuhan produk
 - `docs/PATIENT_FLOW.md`: alur pasien
-- `docs/FIREBASE_SETUP.md`, `docs/FIREBASE_REGISTER_GUIDE.md`: setup Firebase
+- ``docs/SUPABASE_SETUP.md`: setup Supabase
 - `docs/arsip/`: catatan lama, bisa sudah tidak sesuai dengan struktur sekarang

@@ -90,13 +90,25 @@ export function useAsyncQueues(serviceId: string) {
     [serviceId],
   );
 
-  // 04: PATCH status; UI diperbarui setelah server menjawab sukses.
+  // 04: Optimistic UI. Tampilkan perubahan lebih dulu, lalu rollback jika Supabase gagal.
   const changeStatus = useCallback(async (queue: QueueModel, status: QueueStatus) => {
     setBusyId(queue.id);
+    const previousQueue = queue;
+    const now = new Date();
+    const optimisticQueue: QueueModel = {
+      ...queue,
+      status,
+      ...(status === 'CALLED' ? { calledAt: now, callCount: (queue.callCount ?? 0) + 1 } : {}),
+      ...(status === 'SERVING' ? { servedAt: now } : {}),
+      ...(status === 'COMPLETED' ? { completedAt: now } : {}),
+      ...(status === 'WAITING' ? { lastSkippedAt: now } : {}),
+    };
+    setQueues((prev) => prev.map((item) => (item.id === queue.id ? optimisticQueue : item)));
     try {
       const updated = await updateQueueStatus(queue, status);
       setQueues((prev) => prev.map((item) => (item.id === queue.id ? updated : item)));
     } catch (e) {
+      setQueues((prev) => prev.map((item) => (item.id === queue.id ? previousQueue : item)));
       Alert.alert('Gagal mengubah status', messageOf(e));
     } finally {
       setBusyId(null);

@@ -20,7 +20,6 @@ import {
 } from "react-native";
 
 import { useAuthStore } from "@/hooks/useAuthStore";
-import { authService } from "@/services/auth.service";
 import { patientService } from "@/services/patient.service";
 
 type Field = "nik" | "fullName" | "dob" | "gender" | "address" | "phone";
@@ -225,10 +224,8 @@ export default function CompleteProfileScreen() {
       return;
     }
 
-    // Setelah register, Firebase Auth sudah memiliki currentUser meskipun
-    // listener Firestore belum sempat mengisi Zustand. Gunakan currentUser
-    // sebagai sumber UID yang paling langsung, lalu fallback ke store.
-    const uid = authService.getCurrentUser()?.uid ?? authStore.user?.uid;
+    // UID session Supabase disinkronkan ke AuthContext/Zustand.
+    const uid = authStore.user?.uid;
 
     if (!uid) {
       setFormError("Sesi pengguna tidak ditemukan. Silakan kembali ke login.");

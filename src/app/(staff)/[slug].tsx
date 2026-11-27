@@ -212,7 +212,7 @@ export default function StaffModuleScreen() {
           <View style={[styles.summaryCard, { backgroundColor: c.surface, borderColor: c.cardBorder }]}>
             <Text style={[styles.bigNumber, { color: c.primary }]}>{list.length}</Text>
             <Text style={[styles.cardTitle, { color: c.onSurface }]}>Menunggu Verifikasi</Text>
-            <Text style={[styles.cardDescription, { color: c.onSurfaceVariant }]}>Daftar ini memperbarui otomatis dari Firestore.</Text>
+            <Text style={[styles.cardDescription, { color: c.onSurfaceVariant }]}>Daftar ini memperbarui otomatis dari Supabase.</Text>
           </View>
           {list.map((reg) => (
             <RegistrationItem
@@ -282,7 +282,7 @@ export default function StaffModuleScreen() {
           <View style={[styles.summaryCard, { backgroundColor: c.surface, borderColor: c.cardBorder }]}>
             <Text style={[styles.bigNumber, { color: c.primary }]}>{completedOrSkipped.length}</Text>
             <Text style={[styles.cardTitle, { color: c.onSurface }]}>Riwayat Hari Ini · {activeService.name}</Text>
-            <Text style={[styles.cardDescription, { color: c.onSurfaceVariant }]}>Selesai dan no-show yang sudah tercatat di Firestore.</Text>
+            <Text style={[styles.cardDescription, { color: c.onSurfaceVariant }]}>Selesai dan no-show yang sudah tercatat di Supabase.</Text>
           </View>
           {completedOrSkipped.map((queue) => <QueueListItem key={queue.id} queue={queue} />)}
           {completedOrSkipped.length === 0 ? <Empty label="Belum ada riwayat untuk poli ini hari ini." /> : null}
@@ -298,7 +298,7 @@ export default function StaffModuleScreen() {
           </View>
           <Text style={[styles.cardTitle, { color: c.onSurface }]}>{module.title}</Text>
           <Text style={[styles.cardDescription, { color: c.onSurfaceVariant }]}>{module.description}</Text>
-          <Text style={[styles.note, { color: c.outline }]}>Modul ini menggunakan Firebase/Firestore melalui service dan repository MedicQ yang sama.</Text>
+          <Text style={[styles.note, { color: c.outline }]}>Modul ini menggunakan Supabase melalui service dan repository MedicQ yang sama.</Text>
         </View>
       </View>
     );

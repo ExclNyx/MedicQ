@@ -84,8 +84,8 @@ export default function HistoryScreen() {
         const code = (error as Error & { code?: string })?.code;
         setLoadError(
           code === "permission-denied"
-            ? "Akses riwayat ditolak oleh Firestore Rules."
-            : "Riwayat tidak dapat dimuat. Periksa koneksi internet dan konfigurasi Firebase.",
+            ? "Akses riwayat ditolak oleh kebijakan RLS Supabase."
+            : "Riwayat tidak dapat dimuat. Periksa koneksi internet dan konfigurasi Supabase.",
         );
         setHistory([]);
       })

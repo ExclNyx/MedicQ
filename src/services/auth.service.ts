@@ -1,69 +1,51 @@
-import {
-  createUserWithEmailAndPassword,
-  deleteUser,
-  onAuthStateChanged,
-  signInWithEmailAndPassword,
-  signOut,
-  updateProfile,
-} from 'firebase/auth';
-import { auth } from '@/services/firebase';
+import { supabase } from '@/lib/supabase';
 import { UserModel } from '@/types';
 import { userRepository } from '@/services/user.repository';
+import { useAuthStore } from '@/hooks/useAuthStore';
 
 export function getAuthErrorMessage(error: unknown): string {
-  const code = (error as { code?: string })?.code;
+  const value = error as { code?: string; message?: string; status?: number };
+  const code = value?.code ?? '';
+  const message = value?.message ?? '';
 
-  switch (code) {
-    case 'auth/user-not-found':
-    case 'auth/wrong-password':
-    case 'auth/invalid-credential':
-      return 'Email atau kata sandi salah.';
-    case 'auth/email-already-in-use':
-      return 'Email ini sudah terdaftar. Silakan masuk.';
-    case 'auth/weak-password':
-      return 'Kata sandi terlalu lemah. Gunakan minimal 8 karakter.';
-    case 'auth/invalid-email':
-      return 'Format email tidak valid.';
-    case 'auth/missing-password':
-      return 'Kata sandi wajib diisi.';
-    case 'auth/operation-not-allowed':
-      return 'Login email/password belum diaktifkan di Firebase Authentication.';
-    case 'auth/invalid-api-key':
-      return 'Firebase API key tidak valid. Periksa konfigurasi Firebase di file .env.';
-    case 'auth/project-not-found':
-      return 'Project Firebase tidak ditemukan. Periksa projectId pada konfigurasi.';
-    case 'auth/too-many-requests':
-      return 'Terlalu banyak percobaan gagal. Coba lagi beberapa saat.';
-    case 'auth/network-request-failed':
-      return 'Tidak ada koneksi internet. Periksa jaringan Anda.';
-    case 'auth/user-disabled':
-      return 'Akun ini telah dinonaktifkan. Hubungi petugas.';
-    default:
-      return (error as Error)?.message || 'Terjadi kesalahan. Silakan coba lagi.';
+  if (code === 'invalid_credentials' || /invalid login credentials/i.test(message)) {
+    return 'Email atau kata sandi salah.';
   }
+  if (code === 'email_exists' || /user already registered/i.test(message)) {
+    return 'Email ini sudah terdaftar. Silakan masuk.';
+  }
+  if (code === 'weak_password' || /password should be at least/i.test(message)) {
+    return 'Kata sandi terlalu lemah. Gunakan minimal 6 karakter.';
+  }
+  if (code === 'email_not_confirmed') {
+    return 'Email belum dikonfirmasi. Periksa kotak masuk atau nonaktifkan konfirmasi email untuk pengujian modul.';
+  }
+  if (code === 'over_request_rate_limit' || code === 'over_email_send_rate_limit') {
+    return 'Terlalu banyak percobaan. Coba lagi beberapa saat.';
+  }
+  if (/network|fetch failed/i.test(message)) {
+    return 'Tidak ada koneksi internet. Periksa jaringan Anda.';
+  }
+  if (code === '42501' || value?.status === 403) {
+    return 'Akses database ditolak. Periksa kebijakan Row Level Security (RLS) Supabase.';
+  }
+
+  return message || 'Terjadi kesalahan. Silakan coba lagi.';
 }
 
 export class AuthService {
   async signInWithEmail(email: string, password: string): Promise<UserModel> {
-    const cred = await signInWithEmailAndPassword(auth, email.trim().toLowerCase(), password);
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: email.trim().toLowerCase(),
+      password,
+    });
+    if (error) throw error;
 
-    let profile: UserModel | null;
-    try {
-      profile = await userRepository.getById(cred.user.uid);
-    } catch (error) {
-      // Jangan meninggalkan session yang tampak login tetapi profilnya gagal dibaca.
-      try {
-        await signOut(auth);
-      } catch {
-        // Pertahankan error awal agar bisa ditampilkan pada form login.
-      }
-      throw error;
-    }
-
+    const profile = await userRepository.getById(data.user.id);
     if (!profile) {
-      await signOut(auth);
+      await supabase.auth.signOut();
       throw new Error(
-        'Profil pengguna di Firestore belum tersedia atau nilai role tidak valid. Pastikan users/{UID} memakai UID Authentication yang sama dan role bernilai patient, staff, atau admin.',
+        'Profil akun belum tersedia di tabel public.users. Pastikan trigger pembuatan profil pada schema Supabase sudah dijalankan.',
       );
     }
 
@@ -76,37 +58,41 @@ export class AuthService {
     displayName: string,
   ): Promise<string> {
     const normalizedEmail = email.trim().toLowerCase();
-    const cred = await createUserWithEmailAndPassword(auth, normalizedEmail, password);
+    const { data, error } = await supabase.auth.signUp({
+      email: normalizedEmail,
+      password,
+      options: {
+        data: {
+          displayName: displayName.trim(),
+          role: 'patient',
+        },
+      },
+    });
+    if (error) throw error;
+    if (!data.user) throw new Error('Supabase tidak mengembalikan data pengguna.');
 
-    try {
-      await updateProfile(cred.user, { displayName });
-      await userRepository.create(cred.user.uid, {
+    // Trigger SQL membuat profil secara otomatis. Upsert ini menjadi fallback
+    // bila konfirmasi email dimatikan dan sesi langsung tersedia.
+    if (data.session) {
+      await userRepository.create(data.user.id, {
         email: normalizedEmail,
         role: 'patient',
-        displayName,
+        displayName: displayName.trim(),
       });
-      return cred.user.uid;
-    } catch (error) {
-      // Hindari akun Auth "yatim" jika pembuatan profil Firestore gagal.
-      try {
-        await deleteUser(cred.user);
-      } catch {
-        await signOut(auth);
-      }
-      throw error;
+      // Sinkronkan store segera agar route guard tidak mendahului event SIGNED_IN.
+      const profile = await userRepository.getById(data.user.id);
+      useAuthStore.getState().setUser(profile);
+      useAuthStore.getState().setInitialized(true);
     }
+
+    return data.user.id;
   }
 
   async signOut(): Promise<void> {
-    await signOut(auth);
-  }
-
-  getCurrentUser() {
-    return auth.currentUser;
-  }
-
-  onAuthStateChanged(callback: (uid: string | null) => void): () => void {
-    return onAuthStateChanged(auth, (user) => callback(user?.uid ?? null));
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
+    useAuthStore.getState().setUser(null);
+    // Supabase menghapus sesi dari adapter SecureStore saat signOut berhasil.
   }
 }
 

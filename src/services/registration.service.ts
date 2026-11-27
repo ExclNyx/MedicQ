@@ -1,4 +1,4 @@
-import { getTodayString } from "@/services/firebase";
+import { getTodayString } from "@/lib/date";
 import { patientRepository } from "@/services/patient.repository";
 import { registrationRepository } from "@/services/registration.repository";
 import { RegistrationModel } from "@/types";

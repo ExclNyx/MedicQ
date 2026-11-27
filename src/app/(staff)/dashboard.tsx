@@ -287,7 +287,7 @@ export default function StaffDashboardScreen() {
                 Ringkasan Hari Ini
               </Text>
               <Text style={[styles.sectionSub, { color: c.onSurfaceVariant }]}>
-                Data yang tersambung langsung ke Firestore.
+                Data yang tersambung langsung ke Supabase.
               </Text>
             </View>
             <View

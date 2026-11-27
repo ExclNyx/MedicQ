@@ -95,7 +95,7 @@ export default function AdminModuleScreen() {
             <Ionicons name="construct-outline" size={20} color={c.primary} />
             <View style={styles.statusCopy}>
               <Text style={[styles.statusTitle, { color: c.onSurface }]}>Tampilan modul siap</Text>
-              <Text style={[styles.statusText, { color: c.onSurfaceVariant }]}>Halaman ini menjadi tempat fitur Firebase untuk modul ini dihubungkan berikutnya.</Text>
+              <Text style={[styles.statusText, { color: c.onSurfaceVariant }]}>Halaman ini menjadi tempat fitur Supabase untuk modul ini dihubungkan berikutnya.</Text>
             </View>
           </View>
 
