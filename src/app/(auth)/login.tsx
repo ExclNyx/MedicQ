@@ -79,7 +79,9 @@ export default function LoginScreen() {
         // Role kosong/tidak dikenali harus berhenti di login.
         await authService.signOut();
         setUser(null);
-        setFormError("Role akun belum benar. Periksa kolom role pada public.users di Supabase.");
+        setFormError(
+          "Role akun belum benar. Periksa kolom role pada public.users di Supabase.",
+        );
       }
     } catch (error) {
       setFormError(getAuthErrorMessage(error));

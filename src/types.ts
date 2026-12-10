@@ -66,6 +66,17 @@ export interface RegistrationModel {
   queueId: string | null;
   staffId: string | null;
   isManual: boolean;
+  /** Lokasi saat pasien menekan daftar (Modul 5: Location). Null bila tidak tersedia. */
+  checkinLatitude?: number | null;
+  checkinLongitude?: number | null;
+  checkinAccuracy?: number | null;
+  /** Jarak ke titik puskesmas dalam meter. */
+  checkinDistance?: number | null;
+  /** Surat rujukan di Supabase Storage (Modul 5: Document Picker / Camera). */
+  referralPath?: string | null;
+  referralName?: string | null;
+  referralMime?: string | null;
+  referralSize?: number | null;
   createdAt: Date;
   updatedAt: Date;
 }

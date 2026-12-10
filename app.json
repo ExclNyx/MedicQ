@@ -42,6 +42,13 @@
           "locationWhenInUsePermission": "MedicQ memakai lokasi Anda untuk memastikan pendaftaran dilakukan di area puskesmas."
         }
       ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "MedicQ memakai kamera untuk memotret dokumen atau KTP pasien."
+        }
+      ],
+      "expo-document-picker",
       "expo-image",
       "expo-secure-store",
       "expo-status-bar",

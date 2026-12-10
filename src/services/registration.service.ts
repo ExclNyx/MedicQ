@@ -7,6 +7,10 @@ export interface CreateRegistrationInput {
   patientId: string;
   patientName: string;
   isManual?: boolean;
+  /** Posisi pasien saat mendaftar (hasil expo-location). */
+  checkin?: { latitude: number; longitude: number; accuracy: number | null; distance: number };
+  /** Metadata surat rujukan yang sudah ter-upload ke Supabase Storage. */
+  referral?: { path: string; name: string; mime: string; size: number };
 }
 
 export interface VerifyAndComplaintInput {
@@ -38,6 +42,14 @@ export class RegistrationService {
       queueId: null,
       staffId: null,
       isManual: input.isManual ?? false,
+      checkinLatitude: input.checkin?.latitude ?? null,
+      checkinLongitude: input.checkin?.longitude ?? null,
+      checkinAccuracy: input.checkin?.accuracy ?? null,
+      checkinDistance: input.checkin?.distance ?? null,
+      referralPath: input.referral?.path ?? null,
+      referralName: input.referral?.name ?? null,
+      referralMime: input.referral?.mime ?? null,
+      referralSize: input.referral?.size ?? null,
     });
 
     return id;
