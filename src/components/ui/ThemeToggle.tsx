@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { StyleSheet, TouchableOpacity } from "react-native";
 import { useColors, useTheme } from "@/hooks/useMedicQTheme";
 

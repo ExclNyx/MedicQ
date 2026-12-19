@@ -1,38 +1,90 @@
 import * as Haptics from 'expo-haptics';
-import { Alert, Platform } from 'react-native';
+import { Platform, Vibration } from 'react-native';
+import { getNotifications } from '@/services/push.service';
 
 /**
- * Notifikasi + haptics untuk pasien (PRD F-P06).
+ * Local Notification + Haptics/Getaran untuk pasien (PRD F-P06).
  *
- * Sengaja TIDAK memuat expo-notifications: modul native-nya tidak ada di
- * Expo Go Android dan di development build lama, sehingga import-nya memicu
- * error "Cannot find native module 'ExpoTopicSubscriptionModule'".
- *
- *  - Haptics (expo-haptics) jalan di Expo Go dan development build.
- *  - Pemberitahuan memakai Alert di dalam aplikasi.
- *  - Semua pemanggilan dibungkus try/catch agar kegagalan perangkat tidak
- *    membuat aplikasi crash.
- *
- * Untuk notifikasi di tray sistem, buat Development Build lalu tambahkan
- * pemanggilan expo-notifications di showLocalNotification().
+ * - Di Development Build / Preview APK: menampilkan notifikasi sistem di tray HP
+ *   (banner + suara + getaran) baik saat aplikasi di foreground maupun background,
+ *   serta mendukung tap notifikasi menuju halaman status antrean.
+ * - Di Expo Go Android: tetap aman tanpa crash dan menjalankan getaran HP.
  */
 export type VibrationLevel = 'warning' | 'urgent' | 'called';
 
+const CHANNEL_ID = 'queue';
+
 export class NotificationService {
-  /** Dipertahankan agar pemanggil tidak berubah. Alert tidak butuh izin. */
-  async prepare(): Promise<boolean> {
-    return false;
+  private prepared = false;
+
+  /** Meminta izin notifikasi dan membuat Android Notification Channel berprioritas tinggi. */
+  async prepare(requestPermission = true): Promise<boolean> {
+    if (Platform.OS === 'web') return false;
+
+    const N = getNotifications();
+    if (!N) return false;
+
+    try {
+      if (Platform.OS === 'android' && !this.prepared) {
+        await N.setNotificationChannelAsync(CHANNEL_ID, {
+          name: 'Panggilan Antrean MedicQ',
+          importance: N.AndroidImportance.MAX,
+          vibrationPattern: [0, 350, 150, 350],
+          lightColor: '#0284C7',
+          sound: 'default',
+          enableVibrate: true,
+        });
+      }
+
+      let { status } = await N.getPermissionsAsync();
+      if (requestPermission && status !== 'granted') {
+        const req = await N.requestPermissionsAsync();
+        status = req.status;
+      }
+
+      this.prepared = status === 'granted';
+      return this.prepared;
+    } catch {
+      if (__DEV__) console.warn('[MedicQ] Gagal menyiapkan izin notifikasi:');
+      return false;
+    }
   }
 
-  /** Tampilkan pemberitahuan di dalam aplikasi. */
-  async showLocalNotification(title: string, body: string): Promise<void> {
+  /** Tampilkan Local Notification di tray sistem HP (foreground maupun background). */
+  async showLocalNotification(
+    title: string,
+    body: string,
+    data: Record<string, string> = { screen: 'queue-status' },
+  ): Promise<void> {
     if (Platform.OS === 'web') return;
-    Alert.alert(title, body);
+
+    const N = getNotifications();
+    if (!N) return;
+
+    try {
+      const granted = await this.prepare(false);
+      if (!granted) return;
+
+      await N.scheduleNotificationAsync({
+        content: {
+          title,
+          body,
+          sound: 'default',
+          data,
+          ...(Platform.OS === 'android' ? { channelId: CHANNEL_ID } : {}),
+        },
+        trigger: null, // Langsung muncul seketika
+      });
+    } catch {
+      if (__DEV__) console.warn('[MedicQ] Gagal menampilkan local notification:');
+    }
   }
 
   /**
-   * warning = nomor di depan dipanggil, urgent = hampir giliran,
-   * called  = nomor pasien dipanggil.
+   * Getaran perangkat (Haptics + Vibration API Android):
+   * - warning = nomor tepat di depan dipanggil
+   * - urgent  = hampir giliran
+   * - called  = nomor pasien sendiri dipanggil
    */
   async vibrate(level: VibrationLevel): Promise<void> {
     if (Platform.OS === 'web') return;
@@ -40,14 +92,23 @@ export class NotificationService {
     try {
       if (level === 'warning') {
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+        if (Platform.OS === 'android') {
+          Vibration.vibrate([0, 250, 120, 250]);
+        }
       } else if (level === 'urgent') {
         await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
         await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+        if (Platform.OS === 'android') {
+          Vibration.vibrate([0, 400, 150, 400]);
+        }
       } else {
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        if (Platform.OS === 'android') {
+          Vibration.vibrate([0, 500, 200, 500, 200, 600]);
+        }
       }
-    } catch (error) {
-      console.warn('[MedicQ] Haptics gagal:', error);
+    } catch {
+      if (__DEV__) console.warn('[MedicQ] Getaran perangkat gagal:');
     }
   }
 

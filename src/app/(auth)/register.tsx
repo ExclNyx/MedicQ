@@ -20,7 +20,7 @@ type Errors = Partial<Record<Field, string>>;
 const FIELD_ORDER: Field[] = ["name", "email", "password", "confirm"];
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const MIN_PASSWORD_LENGTH = 6;
+const MIN_PASSWORD_LENGTH = 8;
 
 function validate(values: Values): Errors {
   const errors: Errors = {};

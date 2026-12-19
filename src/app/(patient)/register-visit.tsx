@@ -1,4 +1,5 @@
-import { Ionicons } from "@expo/vector-icons";
+import { getFirebaseErrorMessage } from '@/services/errorMessages';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from "expo-router";
 import { useState } from "react";
 import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -48,7 +49,7 @@ export default function RegisterVisitScreen() {
         [{ text: "OK", onPress: () => router.back() }],
       );
     } catch (e: any) {
-      Alert.alert("Gagal", e?.message || "Terjadi kesalahan saat mendaftar.");
+      Alert.alert("Gagal", getFirebaseErrorMessage(e));
     } finally {
       setLoading(false);
     }

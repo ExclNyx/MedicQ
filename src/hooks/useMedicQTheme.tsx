@@ -1,15 +1,16 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { useColorScheme } from 'react-native';
 import { palette, type AppColors } from '@/constants/colors';
+import { useAuthStore, type PersistedThemeMode } from '@/hooks/useAuthStore';
 
-export type ThemeMode = 'system' | 'light' | 'dark';
+export type ThemeMode = PersistedThemeMode;
 
 interface ThemeContextValue {
   colors: AppColors;
   mode: ThemeMode;
   isDark: boolean;
   setMode: (mode: ThemeMode) => void;
-  /** Ganti berikutnya: system → light → dark → system */
+  /** Ganti berikutnya: system → light → dark → system (tersimpan otomatis di AsyncStorage) */
   cycleMode: () => void;
 }
 
@@ -17,7 +18,9 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const system = useColorScheme();
-  const [mode, setMode] = useState<ThemeMode>('system');
+  const mode = useAuthStore((state) => state.themeMode);
+  const setMode = useAuthStore((state) => state.setThemeMode);
+  const cycleMode = useAuthStore((state) => state.cycleThemeMode);
 
   const isDark = mode === 'system' ? system === 'dark' : mode === 'dark';
   const colors = isDark ? palette.dark : palette.light;
@@ -28,11 +31,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       mode,
       isDark,
       setMode,
-      cycleMode: () => {
-        setMode((prev) => (prev === 'system' ? 'light' : prev === 'light' ? 'dark' : 'system'));
-      },
+      cycleMode,
     }),
-    [colors, mode, isDark]
+    [colors, mode, isDark, setMode, cycleMode],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

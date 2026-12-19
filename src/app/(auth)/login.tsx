@@ -16,7 +16,7 @@ import {
 } from "react-native";
 
 // PRD: pasien & petugas masuk lewat form yang sama (F-P01, F-ST01).
-// Peran ditentukan dari data akun di Supabase, bukan dipilih di layar ini.
+// Peran ditentukan dari data akun di Firestore, bukan dipilih di layar ini.
 type LoginRole = UserRole;
 
 const HOME_BY_ROLE = {
@@ -26,7 +26,7 @@ const HOME_BY_ROLE = {
 } as const satisfies Record<LoginRole, string>;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const MIN_PASSWORD_LENGTH = 6;
+const MIN_PASSWORD_LENGTH = 8;
 
 type Field = "email" | "password";
 type Errors = Partial<Record<Field, string>>;
@@ -76,11 +76,12 @@ export default function LoginScreen() {
       if (role === "patient" || role === "staff" || role === "admin") {
         router.replace(HOME_BY_ROLE[role]);
       } else {
-        // Role kosong/tidak dikenali harus berhenti di login.
+        // Role kosong/tidak dikenali harus berhenti di login,
+        // jangan diarahkan ke layar pasien/petugas secara spekulatif.
         await authService.signOut();
         setUser(null);
         setFormError(
-          "Role akun belum benar. Periksa kolom role pada public.users di Supabase.",
+          "Role akun belum benar. Periksa users/{UID} di Firestore.",
         );
       }
     } catch (error) {
@@ -93,7 +94,7 @@ export default function LoginScreen() {
   return (
     <AuthScreen
       brand={{
-        name: "MedicQueue",
+        name: "MedicQ",
         tagline: "Sistem Antrean Digital Puskesmas",
       }}
       title="Masuk"
@@ -135,7 +136,6 @@ export default function LoginScreen() {
       />
 
       <PrimaryButton label="Masuk" onPress={handleLogin} loading={loading} />
-      {/*Khusus demo*/}
 
       <View style={[styles.divider, { backgroundColor: c.outlineVariant }]} />
 
@@ -154,29 +154,6 @@ export default function LoginScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* Hanya tampil saat development. Layar TV dibuka langsung di /display (PRD Alur C). */}
-      {__DEV__ && (
-        <>
-          <TouchableOpacity
-            onPress={() => router.push("/display")}
-            style={styles.devLink}
-            accessibilityRole="link"
-          >
-            <Text style={[styles.devLinkText, { color: c.outline }]}>
-              [Dev] Buka Display Board TV
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => router.push("/(auth)/demo")}
-            style={styles.devLink}
-            accessibilityRole="link"
-          >
-            <Text style={[styles.devLinkText, { color: c.primary }]}>
-              [Modul 4] Secure Vault & Supabase Cloud Bridge
-            </Text>
-          </TouchableOpacity>
-        </>
-      )}
     </AuthScreen>
   );
 }
@@ -201,7 +178,5 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
 
-  // Dev only
-  devLink: { alignItems: "center", paddingVertical: 16 },
-  devLinkText: { fontSize: 12, alignSelf: "stretch", textAlign: "center" },
+
 });

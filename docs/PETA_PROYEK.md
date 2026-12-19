@@ -10,7 +10,7 @@ src/
 │  ├─ (auth)/       login, register, lengkapi profil, akses pasien
 │  ├─ (patient)/    home, daftar kunjungan, status antrean, riwayat
 │  ├─ (staff)/      dashboard petugas + modul petugas [slug]
-│  ├─ (admin)/      dashboard admin + modul admin [slug] (masih placeholder)
+│  ├─ (admin)/      laporan hari ini dan rincian nomor per poli [slug]
 │  └─ display/      layar TV ruang tunggu
 ├─ components/   Potongan UI yang dipakai ulang
 │  ├─ ui/           tombol, form, header, kartu, badge
@@ -18,7 +18,7 @@ src/
 │  └─ display/      papan antrean TV
 ├─ constants/    colors.ts (SEMUA warna), poli-options.ts (daftar poli), complaints.ts (daftar keluhan)
 ├─ hooks/        useMedicQTheme (tema), useAuth/useAuthStore (login), useQueueStore, usePatientQueue, useStaffQueue, useQueueActions
-├─ services/     *.service.ts = aturan bisnis, *.repository.ts = baca/tulis Supabase, lib/supabase.ts = koneksi
+├─ services/     *.service.ts = aturan bisnis, *.repository.ts = baca/tulis Firestore, firebase.ts = koneksi
 └─ types.ts      Tipe data (PatientModel, QueueModel, dst.)
 ```
 
@@ -40,7 +40,9 @@ src/
 | Cara data antrean dibaca/ditulis | `services/queue.repository.ts` |
 | Login / logout / daftar akun | `services/auth.service.ts` |
 | Pindah halaman sesuai role | `_layout.tsx` di folder rute terkait, dan `app/index.tsx` |
-| Aturan keamanan Supabase (RLS) | `supabase/schema.sql` (jalankan di Supabase SQL Editor) |
+| Aturan keamanan Firestore | `firestore.rules` (deploy: `firebase deploy --only firestore:rules`) |
+| Server: push, OCR KTP, salinan antrean aman | `functions/index.js` (panduan: `docs/SERVER.md`) |
+| Lokasi puskesmas, geofence, peta | `constants/clinic.ts`, `components/location/` |
 
 ## Aturan emas agar tidak error saat ganti warna / live coding
 
@@ -65,5 +67,4 @@ npm run lint
 
 - `docs/PRD.md`: kebutuhan produk
 - `docs/PATIENT_FLOW.md`: alur pasien
-- ``docs/SUPABASE_SETUP.md`: setup Supabase
-- `docs/arsip/`: catatan lama, bisa sudah tidak sesuai dengan struktur sekarang
+- [README](../README.md) berisi konfigurasi Firebase, uji performa, dan pemeriksaan rilis.

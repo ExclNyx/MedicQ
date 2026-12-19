@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { StyleSheet } from 'react-native';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
+import { Platform, StyleSheet, Text } from 'react-native';
 import MapView, { Circle, Marker } from 'react-native-maps';
 import { CLINIC } from '@/constants/clinic';
 import { useColors } from '@/hooks/useMedicQTheme';
@@ -19,13 +20,18 @@ export function ClinicMap({ coords }: { coords: Coords | null }) {
     });
   }, [coords]);
 
+  if (Platform.OS === 'android' && Constants.executionEnvironment !== ExecutionEnvironment.StoreClient &&
+      !Constants.expoConfig?.extra?.androidMapsEnabled) {
+    return <Text style={{ color: c.onSurfaceVariant }}>Peta belum tersedia. Jarak tetap dihitung dari GPS.</Text>;
+  }
+
   return (
     <MapView
       ref={ref}
       style={styles.map}
       initialRegion={{ latitude: CLINIC.latitude, longitude: CLINIC.longitude, latitudeDelta: 0.01, longitudeDelta: 0.01 }}
-      showsUserLocation
-      showsMyLocationButton
+      showsUserLocation={!!coords}
+      showsMyLocationButton={!!coords}
     >
       <Marker coordinate={CLINIC} title={CLINIC.name} />
       <Circle center={CLINIC} radius={CLINIC.radius} strokeColor={c.primary} fillColor={c.focusGlow} />

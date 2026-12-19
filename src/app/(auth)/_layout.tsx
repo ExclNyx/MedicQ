@@ -11,7 +11,6 @@ export default function AuthLayout() {
       }}
     >
       <Stack.Screen name="login" />
-      <Stack.Screen name="demo" />
       <Stack.Screen name="register" />
       <Stack.Screen name="complete-profile" options={{ gestureEnabled: false }} />
       <Stack.Screen name="edit-profile" />

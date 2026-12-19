@@ -1,18 +1,16 @@
-import { Ionicons } from '@expo/vector-icons';
+import { getFirebaseErrorMessage } from '@/services/errorMessages';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState, useEffect } from 'react';
-import * as WebBrowser from 'expo-web-browser';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OutlineButton } from '@/components/ui/OutlineButton';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
 import { StaffHeader } from '@/components/ui/StaffHeader';
 import { useColors } from '@/hooks/useMedicQTheme';
 import { patientService } from '@/services/patient.service';
-import { registrationRepository } from '@/services/registration.repository';
 import { registrationService } from '@/services/registration.service';
-import { getReferralUrl } from '@/services/referral.service';
-import { PatientModel, RegistrationModel } from '@/types';
+import { PatientModel } from '@/types';
 import { useAuthStore } from '@/hooks/useAuthStore';
 
 export default function PatientDetailScreen() {
@@ -24,43 +22,32 @@ export default function PatientDetailScreen() {
   const [patient, setPatient] = useState<PatientModel | null>(null);
   const [loading, setLoading] = useState(true);
   const [verifyLoading, setVerifyLoading] = useState(false);
-  const [registration, setRegistration] = useState<RegistrationModel | null>(null);
-  const [openingReferral, setOpeningReferral] = useState(false);
+
+  const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     if (!id || typeof id !== 'string') return;
+    let active = true;
     patientService.getProfile(id).then(p => {
+      if (!active) return;
       setPatient(p);
       setLoading(false);
-    }).catch(err => {
-      Alert.alert('Gagal', 'Gagal memuat profil pasien');
+    }).catch((e) => {
+      if (!active) return;
+      setError(getFirebaseErrorMessage(e));
       setLoading(false);
     });
-  }, [id]);
-
-  // Data kunjungan: lokasi check-in + surat rujukan yang disimpan pasien saat mendaftar.
-  useEffect(() => {
-    if (!regId || typeof regId !== 'string') return;
-    registrationRepository.getById(regId).then(setRegistration).catch(() => setRegistration(null));
-  }, [regId]);
-
-  const openReferral = async () => {
-    if (!registration?.referralPath) return;
-    setOpeningReferral(true);
-    try {
-      await WebBrowser.openBrowserAsync(await getReferralUrl(registration.referralPath));
-    } catch (e: any) {
-      Alert.alert('Gagal', e?.message || 'Surat rujukan tidak dapat dibuka.');
-    } finally {
-      setOpeningReferral(false);
-    }
-  };
+    return () => { active = false; };
+  }, [id, retry]);
 
   const handleVerify = async () => {
     if (!regId || typeof regId !== 'string' || !user?.uid) return;
+    setError(null);
     setVerifyLoading(true);
     try {
       await registrationService.verifyPatient(regId, user.uid);
+      if (Platform.OS === 'web') return router.replace({ pathname: '/(staff)/complaint-form', params: { regId } });
       Alert.alert('Identitas Terverifikasi', 'Lanjut pencatatan keluhan & penentuan poli.', [
         {
           text: 'Lanjut',
@@ -68,13 +55,13 @@ export default function PatientDetailScreen() {
         },
       ]);
     } catch (e: any) {
-      Alert.alert('Gagal', e.message);
+      setError(getFirebaseErrorMessage(e));
     } finally {
       setVerifyLoading(false);
     }
   };
 
-  if (loading) {
+  if (loading && typeof id === 'string' && id) {
     return (
       <View style={[styles.flex, styles.centeredContainer, { backgroundColor: c.background }]}>
         <Text style={[styles.centeredText, { color: c.onSurface }]}>Memuat...</Text>
@@ -85,7 +72,12 @@ export default function PatientDetailScreen() {
   if (!patient) {
     return (
       <View style={[styles.flex, styles.centeredContainer, { backgroundColor: c.background }]}>
-        <Text style={[styles.centeredText, { color: c.onSurface }]}>Pasien tidak ditemukan</Text>
+        <Text style={[styles.centeredText, { color: c.onSurface }]}>{error ?? 'Pasien tidak ditemukan'}</Text>
+        <OutlineButton label="Coba lagi" onPress={() => {
+          setLoading(true);
+          setError(null);
+          setRetry(value => value + 1);
+        }} />
       </View>
     );
   }
@@ -199,29 +191,10 @@ export default function PatientDetailScreen() {
             ))}
           </View>
 
-          {/* Data kunjungan dari pendaftaran pasien */}
-          {registration ? (
-            <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.cardBorder }]}>
-              <Text style={[styles.cardTitle, { color: c.onSurface }]}>Data Kunjungan</Text>
-              <View style={[styles.row, { borderBottomWidth: 1, borderBottomColor: c.outlineVariant }]}>
-                <Text style={[styles.rowLabel, { color: c.onSurfaceVariant }]}>Lokasi saat daftar</Text>
-                <Text style={[styles.rowValue, { color: c.onSurface }]}>
-                  {registration.checkinDistance != null ? `${registration.checkinDistance} m dari puskesmas` : 'Tidak tercatat'}
-                </Text>
-              </View>
-              <View style={styles.row}>
-                <Text style={[styles.rowLabel, { color: c.onSurfaceVariant }]}>Surat rujukan</Text>
-                <Text style={[styles.rowValue, { color: c.onSurface }]} numberOfLines={2}>
-                  {registration.referralName ?? 'Tidak dilampirkan'}
-                </Text>
-              </View>
-              {registration.referralPath ? (
-                <OutlineButton label="Buka Surat Rujukan" icon="document-text-outline" onPress={openReferral} disabled={openingReferral} />
-              ) : null}
-            </View>
-          ) : null}
-
-          <PrimaryButton label="VERIFIKASI & LANJUT" onPress={handleVerify} loading={verifyLoading} />
+          {error && <Text accessibilityRole="alert" style={{ color: c.statusSkipped }}>{error}</Text>}
+          {typeof regId === 'string' && regId && (
+            <PrimaryButton label="VERIFIKASI & LANJUT" onPress={handleVerify} loading={verifyLoading} />
+          )}
           <OutlineButton
             label="Kembali"
             icon="chevron-back"

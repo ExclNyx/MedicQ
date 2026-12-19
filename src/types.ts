@@ -1,6 +1,6 @@
 /**
  * Shared data types for MedicQ.
- * Keep the shape of Supabase rows and screen data here so it is easy to locate.
+ * Keep the shape of Firestore and screen data here so it is easy to locate.
  */
 
 export type Gender = 'male' | 'female';
@@ -14,7 +14,7 @@ export interface PatientModel {
   address: string;
   phoneNumber: string;
   isVerified: boolean;
-  /** Optional so older database rows remain compatible. */
+  /** Optional so older Firestore documents remain compatible. */
   medicalRecordNumber?: string;
   createdAt: Date;
   updatedAt: Date;
@@ -66,17 +66,6 @@ export interface RegistrationModel {
   queueId: string | null;
   staffId: string | null;
   isManual: boolean;
-  /** Lokasi saat pasien menekan daftar (Modul 5: Location). Null bila tidak tersedia. */
-  checkinLatitude?: number | null;
-  checkinLongitude?: number | null;
-  checkinAccuracy?: number | null;
-  /** Jarak ke titik puskesmas dalam meter. */
-  checkinDistance?: number | null;
-  /** Surat rujukan di Supabase Storage (Modul 5: Document Picker / Camera). */
-  referralPath?: string | null;
-  referralName?: string | null;
-  referralMime?: string | null;
-  referralSize?: number | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -92,7 +81,7 @@ export interface ServiceModel {
 
 export type UserRole = 'patient' | 'staff' | 'admin';
 
-/** Reject malformed Supabase roles instead of routing users between role layouts. */
+/** Reject malformed Firestore roles instead of routing users between role layouts. */
 export function isUserRole(value: unknown): value is UserRole {
   return value === 'patient' || value === 'staff' || value === 'admin';
 }
@@ -102,5 +91,7 @@ export interface UserModel {
   email: string;
   role: UserRole;
   displayName: string;
+  /** Expo Push Token perangkat pasien (Week 11). */
+  pushToken?: string;
   createdAt: Date;
 }

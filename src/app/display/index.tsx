@@ -1,58 +1,59 @@
-import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { DisplayBoard } from '@/components/display/DisplayBoard';
 import { displayPalette } from '@/constants/colors';
-import { usePublicDisplayQueue } from '@/hooks/usePublicDisplayQueue';
-import { useLocalSearchParams } from 'expo-router';
+import { DEFAULT_SERVICES, getServiceById } from '@/constants/poli-options';
+import { useAuthStore } from '@/hooks/useAuthStore';
+import { queueRepository } from '@/services/queue.repository';
+import type { QueueModel } from '@/types';
 
-/** Layar TV ruang tunggu — buka di browser/TV via /display. */
 export default function DisplayScreen() {
-  const { serviceId } = useLocalSearchParams();
-  const id = (serviceId as string) || 'poli_umum';
+  const { serviceId } = useLocalSearchParams<{ serviceId?: string }>();
+  const initialized = useAuthStore(state => state.isInitialized);
+  const user = useAuthStore(state => state.user);
+  if (!initialized) return <ActivityIndicator />;
+  if (!user) return <Redirect href="/(auth)/login" />;
+  const service = getServiceById(serviceId ?? '') ?? DEFAULT_SERVICES[0];
+  return <Board key={service.id} service={service} />;
+}
 
-  const { service: displayService, currentServing, waitingQueues } = usePublicDisplayQueue(id);
+function Board({ service }: { service: typeof DEFAULT_SERVICES[number] }) {
+  const [queues, setQueues] = useState<QueueModel[]>();
+  const [failed, setFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    return queueRepository.listenPublicByService(service.id, items => {
+      setQueues(items);
+      setFailed(false);
+    }, () => setFailed(true));
+  }, [service.id, revision]);
 
   return (
-    <View style={styles.container}>
-      <DisplayBoard
-        service={displayService || null}
-        currentQueue={currentServing || null}
-        nextQueues={waitingQueues}
-      />
-
-      {/* Tombol keluar — hanya untuk UI testing, sembunyikan di production TV */}
-      <TouchableOpacity
-        style={styles.exitBtn}
-        onPress={() => router.replace('/(auth)/login')}
-        accessibilityRole="button"
-        accessibilityLabel="Keluar mode TV"
-      >
-        <Ionicons name="close" size={18} color={displayPalette.exitIcon} />
-        <Text style={styles.exitText}>Keluar Mode TV</Text>
-      </TouchableOpacity>
-    </View>
+    <SafeAreaView style={styles.container}>
+      <View style={styles.bar}>
+        <Pressable accessibilityRole="button" onPress={() => router.canGoBack() ? router.back() : router.replace('/')}>
+          <Text style={styles.action}>Keluar mode TV</Text>
+        </Pressable>
+      </View>
+      {failed ? (
+        <Pressable accessibilityRole="button" onPress={() => setRevision(n => n + 1)}>
+          <Text style={styles.action}>Antrean gagal dimuat. Ketuk untuk mencoba lagi.</Text>
+        </Pressable>
+      ) : !queues ? <ActivityIndicator color={displayPalette.onBg} /> : (
+        <DisplayBoard
+          service={service}
+          currentQueue={queues.find(q => q.status === 'CALLED' || q.status === 'SERVING') ?? null}
+          nextQueues={queues.filter(q => q.status === 'WAITING')}
+        />
+      )}
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: displayPalette.bg },
-  exitBtn: {
-    position: 'absolute',
-    top: 40,
-    right: 24,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    backgroundColor: displayPalette.exitBg,
-    borderRadius: 12,
-    zIndex: 100,
-  },
-  exitText: {
-    color: displayPalette.exitText,
-    fontSize: 14,
-    fontWeight: '700',
-  },
+  bar: { alignItems: 'flex-end', backgroundColor: displayPalette.headerBg },
+  action: { color: displayPalette.onBg, padding: 14, textAlign: 'center', fontWeight: '700' },
 });

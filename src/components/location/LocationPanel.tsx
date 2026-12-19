@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import { OutlineButton } from '@/components/ui/OutlineButton';
 import { CLINIC } from '@/constants/clinic';

@@ -1,227 +1,94 @@
-import { useQueueStore } from "@/hooks/useQueueStore";
-import { queueRepository } from "@/services/queue.repository";
-import { queueService } from "@/services/queue.service";
-import { registrationRepository } from "@/services/registration.repository";
-import * as Network from "expo-network";
-import { useEffect, useRef, useState } from "react";
+import * as Network from 'expo-network';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useAppLifecycle } from '@/hooks/useAppLifecycle';
+import { getFirebaseErrorMessage } from '@/services/errorMessages';
+import { queueRepository } from '@/services/queue.repository';
+import { queueService } from '@/services/queue.service';
+import { registrationRepository } from '@/services/registration.repository';
+import type { QueueModel, RegistrationModel } from '@/types';
 
-function friendlyListenerError(error: Error): string {
-  const code = (error as Error & { code?: string }).code ?? "";
-  if (code === "42501" || /row-level security|permission denied/i.test(error.message)) {
-    return "Akses database ditolak oleh RLS Supabase. Periksa role dan policy untuk data pasien.";
-  }
-  if (/network|fetch/i.test(error.message)) return "Koneksi ke Supabase terputus. Periksa internet dan coba lagi.";
-  if (/timeout|timed out/i.test(error.message)) return "Waktu permintaan ke Supabase habis.";
-  return error.message || "Tidak dapat memuat antrean. Periksa koneksi dan konfigurasi Supabase.";
-}
-
-export const usePatientQueue = (patientId: string | undefined) => {
-  const {
-    myRegistration,
-    myQueue,
-    serviceQueues,
-    setMyRegistration,
-    setMyQueue,
-    setServiceQueues,
-  } = useQueueStore();
-
-  const queueUnsubRef = useRef<(() => void) | null>(null);
-  const serviceUnsubRef = useRef<(() => void) | null>(null);
-  const activeQueueIdRef = useRef<string | null>(null);
-  const activeServiceIdRef = useRef<string | null>(null);
-  const [isLoading, setIsLoading] = useState(Boolean(patientId));
+// Satu rangkaian listener untuk seluruh stack pasien. Layout diberi key berdasarkan UID.
+export function usePatientSubscription(patientId: string) {
+  const [myRegistration, setRegistration] = useState<RegistrationModel | null>();
+  const [myQueue, setQueue] = useState<QueueModel | null>();
+  const [serviceQueues, setQueues] = useState<QueueModel[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [networkRetryKey, setNetworkRetryKey] = useState(0);
-  const previousOnlineRef = useRef<boolean | null>(null);
+  const [publicError, setPublicError] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
+  const retry = useCallback(() => setRevision(value => value + 1), []);
+  useAppLifecycle({ onForeground: retry });
 
-  // Pasang ulang listener saat koneksi berubah dari offline menjadi online.
   useEffect(() => {
-    let mounted = true;
-
-    const isOnline = (
-      state: Awaited<ReturnType<typeof Network.getNetworkStateAsync>>,
-    ) => state.isConnected === true && state.isInternetReachable !== false;
-
-    Network.getNetworkStateAsync()
-      .then((state) => {
-        if (mounted) previousOnlineRef.current = isOnline(state);
-      })
-      .catch(() => {
-        // Banner jaringan di app/_layout.tsx tetap menunjukkan status koneksi.
-      });
-
-    const subscription = Network.addNetworkStateListener((state) => {
-      const online = isOnline(state);
-      if (previousOnlineRef.current === false && online) {
-        setNetworkRetryKey((value) => value + 1);
-      }
-      previousOnlineRef.current = online;
+    let offline = false;
+    const subscription = Network.addNetworkStateListener(state => {
+      const online = state.isConnected === true && state.isInternetReachable !== false;
+      if (offline && online) retry();
+      offline = !online;
     });
-
-    return () => {
-      mounted = false;
-      subscription.remove();
-    };
-  }, []);
+    return () => subscription.remove();
+  }, [retry]);
 
   useEffect(() => {
-    let active = true;
-
-    const cleanupQueueListeners = () => {
-      queueUnsubRef.current?.();
-      serviceUnsubRef.current?.();
-      queueUnsubRef.current = null;
-      serviceUnsubRef.current = null;
-      activeQueueIdRef.current = null;
-      activeServiceIdRef.current = null;
-    };
-
-    if (!patientId) {
-      setIsLoading(false);
+    let current = true;
+    const stop = registrationRepository.listenPatientToday(patientId, registration => {
+      if (!current) return;
+      setRegistration(registration);
       setError(null);
-      setMyRegistration(null);
-      setMyQueue(null);
-      setServiceQueues([]);
-      cleanupQueueListeners();
-      return () => {
-        active = false;
-        cleanupQueueListeners();
-      };
-    }
+    }, err => {
+      if (current) setError(getFirebaseErrorMessage(err));
+    });
+    return () => { current = false; stop(); };
+  }, [patientId, revision]);
 
-    setIsLoading(true);
-    setError(null);
+  const queueId = myRegistration?.status === 'CANCELLED' ? null : myRegistration?.queueId;
+  const serviceId = queueId ? myRegistration?.serviceId : null;
+  const [queueError, setQueueError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!queueId) return;
+    return queueRepository.listenById(queueId, queue => {
+      setQueue(queue);
+      setQueueError(queue ? null : 'Nomor belum ditemukan. Coba lagi atau hubungi petugas.');
+    }, err => setQueueError(getFirebaseErrorMessage(err)));
+  }, [queueId, revision]);
 
-    const registrationUnsub = registrationRepository.listenPatientToday(
-      patientId,
-      (registration) => {
-        if (!active) return;
+  useEffect(() => {
+    if (!serviceId) return;
+    return queueRepository.listenPublicByService(serviceId, queues => {
+      setQueues(queues);
+      setPublicError(null);
+    }, err => setPublicError(getFirebaseErrorMessage(err)));
+  }, [serviceId, revision]);
 
-        setMyRegistration(registration);
-
-        const nextQueueId = registration?.queueId ?? null;
-        const nextServiceId = registration?.serviceId ?? null;
-
-        // Registration snapshots may fire for unrelated field updates.
-        // Keep existing queue subscriptions while the IDs have not changed;
-        // otherwise clearing myQueue here briefly blanks/flashes the screen.
-        if (
-          nextQueueId &&
-          nextQueueId === activeQueueIdRef.current &&
-          nextServiceId === activeServiceIdRef.current
-        ) {
-          return;
-        }
-
-        cleanupQueueListeners();
-        setMyQueue(null);
-        setServiceQueues([]);
-
-        if (!nextQueueId) {
-          setIsLoading(false);
-          return;
-        }
-
-        activeQueueIdRef.current = nextQueueId;
-        activeServiceIdRef.current = nextServiceId;
-        setIsLoading(true);
-        queueUnsubRef.current = queueRepository.listenById(
-          nextQueueId,
-          (queue) => {
-            if (!active) return;
-            setMyQueue(queue);
-            setIsLoading(false);
-            if (!queue) {
-              setError(
-                "Nomor antrean belum ditemukan. Minta petugas memeriksa pendaftaran.",
-              );
-            } else {
-              setError(null);
-            }
-          },
-          (listenerError) => {
-            if (!active) return;
-            setIsLoading(false);
-            setError(friendlyListenerError(listenerError));
-          },
-        );
-
-        if (nextServiceId) {
-          serviceUnsubRef.current = queueRepository.listenByService(
-            nextServiceId,
-            (queues) => {
-              if (active) setServiceQueues(queues);
-            },
-            (listenerError) => {
-              if (!active) return;
-              setServiceQueues([]);
-              setError(friendlyListenerError(listenerError));
-            },
-          );
-        }
-      },
-      (listenerError) => {
-        if (!active) return;
-        cleanupQueueListeners();
-        setMyRegistration(null);
-        setMyQueue(null);
-        setServiceQueues([]);
-        setIsLoading(false);
-        setError(friendlyListenerError(listenerError));
-      },
-    );
-
-    return () => {
-      active = false;
-      registrationUnsub();
-      cleanupQueueListeners();
-    };
-  }, [
-    patientId,
-    networkRetryKey,
-    setMyQueue,
-    setMyRegistration,
-    setServiceQueues,
-  ]);
-
-  const position =
-    myQueue && myQueue.status !== "COMPLETED" && serviceQueues.length > 0
-      ? queueService.calculatePosition(
-          serviceQueues,
-          myQueue.id,
-          myQueue.sequenceNumber,
-        )
+  const mine = myQueue?.id === queueId ? myQueue ?? null : null;
+  const stats = useMemo(() => {
+    const active = serviceQueues.filter(queue => queue.serviceId === serviceId);
+    const position = mine && active.some(queue => queue.id === mine.id)
+      ? queueService.calculatePosition(active, mine.id, mine.sequenceNumber)
       : null;
-
-  const currentServing =
-    serviceQueues.find(
-      (queue) => queue.status === "CALLED" || queue.status === "SERVING",
-    ) ?? null;
-
-  const aheadQueues = myQueue
-    ? serviceQueues
-        .filter((queue) => {
-          const mineOrder = myQueue.queueOrder ?? myQueue.sequenceNumber;
-          const order = queue.queueOrder ?? queue.sequenceNumber;
-          return (
-            queue.id !== myQueue.id &&
-            order < mineOrder &&
-            (queue.status === "WAITING" ||
-              queue.status === "CALLED" ||
-              queue.status === "SERVING")
-          );
-        })
-        .slice(0, 3)
-    : [];
+    const aheadQueues = mine ? active.filter(queue =>
+      queue.id !== mine.id &&
+      (queue.queueOrder ?? queue.sequenceNumber) < (mine.queueOrder ?? mine.sequenceNumber)
+    ).slice(0, 3) : [];
+    const currentServing = active.find(queue => queue.status === 'CALLED' || queue.status === 'SERVING') ?? null;
+    return { serviceQueues: active, position, aheadQueues, currentServing };
+  }, [mine, serviceQueues, serviceId]);
 
   return {
+    ...stats,
     myRegistration,
-    myQueue,
-    serviceQueues,
-    position,
-    currentServing,
-    aheadQueues,
-    isLoading,
-    error,
+    myQueue: mine,
+    hasAccess: Boolean(queueId),
+    isLoading: !queueError && Boolean(queueId) && !mine,
+    registrationError: error,
+    error: queueError ?? publicError,
+    retry,
   };
-};
+}
+
+export const PatientQueueContext = createContext<ReturnType<typeof usePatientSubscription> | null>(null);
+
+export function usePatientQueue() {
+  const queue = useContext(PatientQueueContext);
+  if (!queue) throw new Error('Gunakan usePatientQueue di area pasien.');
+  return queue;
+}

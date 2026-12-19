@@ -1,59 +1,65 @@
-import { useEffect } from "react";
-import { Alert } from "react-native";
-import { useQueueStore } from "@/hooks/useQueueStore";
-import { queueRepository } from "@/services/queue.repository";
-import { registrationRepository } from "@/services/registration.repository";
-import type { ServiceModel } from "@/types";
+import { useFocusEffect } from 'expo-router';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import { useCallback, useMemo, useState } from 'react';
+import { Alert } from 'react-native';
+import { getFirebaseErrorMessage } from '@/services/errorMessages';
+import { Collections, db, fromFirestore } from '@/services/firebase';
+import { queueRepository } from '@/services/queue.repository';
+import { registrationRepository } from '@/services/registration.repository';
+import type { QueueModel, RegistrationModel, ServiceModel } from '@/types';
 
-function friendlyListenerError(error: Error): string {
-  const code = (error as Error & { code?: string }).code ?? "";
-  if (code === "42501" || /permission|row-level security|rls/i.test(error.message)) {
-    return "Akses database ditolak. Pastikan akun memiliki role petugas/admin dan kebijakan RLS Supabase sudah benar.";
-  }
-  if (/network|fetch/i.test(error.message)) return "Koneksi ke Supabase terputus. Periksa internet.";
-  if (/timeout|timed out/i.test(error.message)) return "Waktu permintaan ke Supabase habis.";
-  return error.message || "Tidak dapat memuat data. Periksa koneksi dan konfigurasi Supabase.";
+function showError(error: Error) {
+  Alert.alert('Data belum dapat dimuat', getFirebaseErrorMessage(error));
 }
 
-function showListenerError(scope: string, error: Error) {
-  console.warn(`[MedicQ] ${scope}:`, error);
-  Alert.alert(`${scope} gagal dimuat`, friendlyListenerError(error));
+export function useStaffQueue(serviceId: string) {
+  const [pendingRegistrations, setPending] = useState<RegistrationModel[]>([]);
+  const [verifiedRegistrations, setVerified] = useState<RegistrationModel[]>([]);
+  const [services, setServices] = useState<ServiceModel[]>([]);
+  const [queues, setQueues] = useState<QueueModel[]>([]);
+
+  useFocusEffect(useCallback(() => {
+    const stopPending = registrationRepository.listenPending(setPending, error => {
+      setPending([]);
+      showError(error);
+    });
+    const stopVerified = registrationRepository.listenVerified(setVerified, error => {
+      setVerified([]);
+      showError(error);
+    });
+    const activeServices = query(collection(db, Collections.SERVICES), where('isActive', '==', true));
+    const stopServices = onSnapshot(activeServices, snapshot => {
+      setServices(snapshot.docs.map(document => ({
+        ...fromFirestore(document.data()), id: document.id,
+      } as ServiceModel)));
+    }, error => {
+      setServices([]);
+      showError(error);
+    });
+    return () => {
+      stopPending();
+      stopVerified();
+      stopServices();
+    };
+  }, []));
+
+  useFocusEffect(useCallback(() => {
+    return queueRepository.listenAllByServiceToday(serviceId, setQueues, error => {
+      setQueues([]);
+      showError(error);
+    });
+  }, [serviceId]));
+
+  const stats = useMemo(() => {
+    // Saat berganti poli jangan tampilkan nomor lama sebelum snapshot pertama tiba.
+    const staffServiceQueues = queues.filter(queue => queue.serviceId === serviceId);
+    return {
+      staffServiceQueues,
+      currentServing: staffServiceQueues.find(queue => queue.status === 'CALLED' || queue.status === 'SERVING'),
+      waitingQueues: staffServiceQueues.filter(queue => queue.status === 'WAITING'),
+      completedQueues: staffServiceQueues.filter(queue => queue.status === 'COMPLETED' || queue.status === 'SKIPPED'),
+    };
+  }, [queues, serviceId]);
+
+  return { ...stats, pendingRegistrations, verifiedRegistrations, services };
 }
-
-export const useStaffQueue = (selectedServiceId: string) => {
-  const {
-    staffServiceQueues, pendingRegistrations, verifiedRegistrations, services,
-    setStaffServiceQueues, setPendingRegistrations, setVerifiedRegistrations, setServices,
-  } = useQueueStore();
-
-  useEffect(() => {
-    const pendingUnsub = registrationRepository.listenPending(
-      setPendingRegistrations,
-      (error) => { setPendingRegistrations([]); showListenerError("Pendaftaran pending", error); },
-    );
-    const verifiedUnsub = registrationRepository.listenVerified(
-      setVerifiedRegistrations,
-      (error) => { setVerifiedRegistrations([]); showListenerError("Pendaftaran terverifikasi", error); },
-    );
-    const servicesUnsub = queueRepository.listenServices(
-      (items: ServiceModel[]) => setServices(items),
-      (error) => { setServices([]); showListenerError("Daftar poli", error); },
-    );
-    return () => { pendingUnsub(); verifiedUnsub(); servicesUnsub(); };
-  }, [setPendingRegistrations, setVerifiedRegistrations, setServices]);
-
-  useEffect(() => {
-    if (!selectedServiceId) { setStaffServiceQueues([]); return; }
-    const unsubscribe = queueRepository.listenAllByServiceToday(
-      selectedServiceId,
-      setStaffServiceQueues,
-      (error) => { setStaffServiceQueues([]); showListenerError("Antrean poli", error); },
-    );
-    return unsubscribe;
-  }, [selectedServiceId, setStaffServiceQueues]);
-
-  const currentServing = staffServiceQueues.find((queue) => queue.status === "CALLED" || queue.status === "SERVING");
-  const waitingQueues = staffServiceQueues.filter((queue) => queue.status === "WAITING");
-  const completedQueues = staffServiceQueues.filter((queue) => queue.status === "COMPLETED" || queue.status === "SKIPPED");
-  return { staffServiceQueues, pendingRegistrations, verifiedRegistrations, services, currentServing, waitingQueues, completedQueues };
-};

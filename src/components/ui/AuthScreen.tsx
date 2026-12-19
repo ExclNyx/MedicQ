@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from "expo-linear-gradient";
 import {
   Keyboard,
@@ -80,6 +80,7 @@ export function AuthScreen({
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ScrollViewInstance>(null);
   const scrollY = useRef(0);
+  const scrollTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const keyboardTop = useRef<number | null>(null);
   /** Input terakhir yang di-focus — dipakai ulang saat keyboard muncul. */
   const lastInputRef = useRef<MeasureTarget | null>(null);
@@ -123,13 +124,16 @@ export function AuthScreen({
     const show = Keyboard.addListener("keyboardDidShow", (event) => {
       keyboardTop.current = event.endCoordinates.screenY;
       setKeyboardHeight(event.endCoordinates.height);
-      setTimeout(() => scrollFocusedIntoView(), 100);
+      clearTimeout(scrollTimer.current);
+      scrollTimer.current = setTimeout(() => scrollFocusedIntoView(), 100);
     });
     const hide = Keyboard.addListener("keyboardDidHide", () => {
+      clearTimeout(scrollTimer.current);
       keyboardTop.current = null;
       setKeyboardHeight(0);
     });
     return () => {
+      clearTimeout(scrollTimer.current);
       show.remove();
       hide.remove();
     };
@@ -138,7 +142,9 @@ export function AuthScreen({
   // Pindah antar kolom (tombol next): gulir lagi ke input terakhir/terbaru.
   const scrollOnFocus = useMemo(
     () => (input?: MeasureTarget | null) => {
-      setTimeout(() => scrollFocusedIntoView(input), 150);
+      lastInputRef.current = input ?? null;
+      clearTimeout(scrollTimer.current);
+      scrollTimer.current = setTimeout(() => scrollFocusedIntoView(), 150);
     },
     [scrollFocusedIntoView],
   );

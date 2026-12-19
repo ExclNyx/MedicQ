@@ -5,9 +5,8 @@ import { PrimaryButton } from "@/components/ui/PrimaryButton";
 import { useColors } from "@/hooks/useMedicQTheme";
 import { scanKtpFromImage } from "@/services/ktp-ocr.service";
 import type { Gender } from "@/types";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from "expo-image-picker";
-import { CameraCaptureModal, type CapturedPhoto } from "@/components/device/CameraCaptureModal";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { useRef, useState, type RefObject } from "react";
@@ -21,6 +20,7 @@ import {
 } from "react-native";
 
 import { useAuthStore } from "@/hooks/useAuthStore";
+import { authService } from "@/services/auth.service";
 import { patientService } from "@/services/patient.service";
 
 type Field = "nik" | "fullName" | "dob" | "gender" | "address" | "phone";
@@ -148,18 +148,47 @@ export default function CompleteProfileScreen() {
     }
   };
 
-  // Kamera KTP memakai expo-camera (CameraCaptureModal); galeri tetap memakai expo-image-picker.
-  const [cameraOpen, setCameraOpen] = useState(false);
+  const handleScanKtp = async (source: "camera" | "library") => {
+    if (loading || scanState === "processing") return;
+    setFormError(null);
 
-  const processKtp = async (uri: string, mimeType?: string | null) => {
     try {
+      if (source === "camera") {
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) {
+          setScanState("error");
+          setScanError(
+            "Izin kamera diperlukan untuk memindai KTP. Anda bisa pilih foto dari galeri atau isi manual.",
+          );
+          return;
+        }
+      } else {
+        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted) {
+          setScanState("error");
+          setScanError(
+            "Izin foto diperlukan untuk memilih gambar KTP. Silakan isi manual.",
+          );
+          return;
+        }
+      }
+
+      const result =
+        source === "camera"
+          ? await ImagePicker.launchCameraAsync(PICKER_OPTIONS)
+          : await ImagePicker.launchImageLibraryAsync(PICKER_OPTIONS);
+
+      if (result.canceled || !result.assets?.[0]) return;
+
       setScanState("processing");
-      const scan = await scanKtpFromImage(uri, mimeType);
+      const asset = result.assets[0];
+
+      const scan = await scanKtpFromImage(asset.uri, asset.mimeType);
 
       setValues((prev) => ({
         ...prev,
-        nik: scan.nik,
-        fullName: scan.fullName,
+        nik: scan.nik || prev.nik,
+        fullName: scan.fullName || prev.fullName,
         dob: scan.dob || prev.dob,
         address: scan.address || prev.address,
       }));
@@ -184,38 +213,7 @@ export default function CompleteProfileScreen() {
     }
   };
 
-  const handleKtpPhoto = (photo: CapturedPhoto) => {
-    setCameraOpen(false);
-    void processKtp(photo.uri, photo.mimeType);
-  };
-
-  const handleScanKtp = async (source: "camera" | "library") => {
-    if (loading || scanState === "processing") return;
-    setFormError(null);
-
-    if (source === "camera") {
-      setCameraOpen(true); // izin kamera diminta di dalam modal
-      return;
-    }
-
-    try {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        setScanState("error");
-        setScanError("Izin foto diperlukan untuk memilih gambar KTP. Silakan isi manual.");
-        return;
-      }
-      const result = await ImagePicker.launchImageLibraryAsync(PICKER_OPTIONS);
-      if (result.canceled || !result.assets?.[0]) return;
-      const asset = result.assets[0];
-      await processKtp(asset.uri, asset.mimeType);
-    } catch (error) {
-      setScanState("error");
-      setScanError(error instanceof Error ? error.message : "Gagal membuka galeri.");
-    }
-  };
-
-  const authStore = useAuthStore();
+  const userId = useAuthStore(state => state.user?.uid);
   const handleSubmit = async () => {
     if (loading || scanState === "processing") return;
 
@@ -227,8 +225,10 @@ export default function CompleteProfileScreen() {
       return;
     }
 
-    // UID session Supabase disinkronkan ke AuthContext/Zustand.
-    const uid = authStore.user?.uid;
+    // Setelah register, Firebase Auth sudah memiliki currentUser meskipun
+    // listener Firestore belum sempat mengisi Zustand. Gunakan currentUser
+    // sebagai sumber UID yang paling langsung, lalu fallback ke store.
+    const uid = authService.getCurrentUser()?.uid ?? userId;
 
     if (!uid) {
       setFormError("Sesi pengguna tidak ditemukan. Silakan kembali ke login.");
@@ -492,13 +492,6 @@ export default function CompleteProfileScreen() {
         label="Simpan Data Diri"
         onPress={handleSubmit}
         loading={loading}
-      />
-      <CameraCaptureModal
-        visible={cameraOpen}
-        title="Scan KTP"
-        hint="Posisikan KTP di dalam bingkai dan pastikan teks terbaca."
-        onClose={() => setCameraOpen(false)}
-        onCapture={handleKtpPhoto}
       />
     </AuthScreen>
   );

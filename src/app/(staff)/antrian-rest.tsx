@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import {
@@ -23,7 +23,8 @@ import { useQueueStore } from '@/hooks/useQueueStore';
 
 export default function AsyncQueueScreen() {
   const c = useColors();
-  const { selectedServiceId, setSelectedServiceId } = useQueueStore();
+  const selectedServiceId = useQueueStore(state => state.selectedServiceId);
+  const setSelectedServiceId = useQueueStore(state => state.setSelectedServiceId);
   const serviceId = selectedServiceId || DEFAULT_SERVICES[0].id;
   const [name, setName] = useState('');
 
@@ -42,7 +43,7 @@ export default function AsyncQueueScreen() {
         contentContainerStyle={styles.scroll}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={c.primary} />}
       >
-        <StaffHeader title="Antrean (REST API)" subtitle="Async fetch: GET · POST · PATCH" />
+        <StaffHeader title="Antrean (REST API)" subtitle="Pendaftaran manual dan status antrean" />
 
         <View style={styles.body}>
           {/* Pilih poli */}
@@ -52,6 +53,7 @@ export default function AsyncQueueScreen() {
               return (
                 <TouchableOpacity
                   key={service.id}
+                  disabled={saving || !!busyId}
                   onPress={() => setSelectedServiceId(service.id)}
                   style={[
                     styles.chip,
@@ -73,7 +75,7 @@ export default function AsyncQueueScreen() {
           <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.cardBorder }]}>
             <Text style={[styles.cardTitle, { color: c.onSurface }]}>Tambah Antrean Manual</Text>
             <Text style={[styles.cardSub, { color: c.onSurfaceVariant }]}>
-              POST · pasien tanpa aplikasi langsung masuk antrean.
+              Pasien tanpa aplikasi langsung masuk antrean.
             </Text>
             <View style={styles.formRow}>
               <TextInput
@@ -90,7 +92,7 @@ export default function AsyncQueueScreen() {
                 ]}
               />
             </View>
-            <PrimaryButton label="+ Tambah" onPress={handleAdd} loading={saving} />
+            <PrimaryButton label="+ Tambah" onPress={handleAdd} loading={saving} disabled={loading || refreshing || !!busyId} />
           </View>
 
           {/* 06 Refresh */}
@@ -98,7 +100,7 @@ export default function AsyncQueueScreen() {
             <View style={styles.flex}>
               <Text style={[styles.sectionTitle, { color: c.onSurface }]}>Daftar Antrean Hari Ini</Text>
               <Text style={[styles.cardSub, { color: c.onSurfaceVariant }]}>
-                GET · {queues.length} data. Tarik ke bawah untuk memuat ulang.
+                {queues.length} nomor. Tarik ke bawah untuk memuat ulang.
               </Text>
             </View>
             <TouchableOpacity
@@ -151,7 +153,7 @@ export default function AsyncQueueScreen() {
                   >
                     <TouchableOpacity
                       onPress={() => changeStatus(queue, done ? 'WAITING' : 'COMPLETED')}
-                      disabled={busy}
+                      disabled={!!busyId || saving || refreshing}
                       accessibilityRole="checkbox"
                       accessibilityState={{ checked: done, busy }}
                       accessibilityLabel={`Tandai ${queue.queueNumber} ${done ? 'belum selesai' : 'selesai'}`}
@@ -186,7 +188,7 @@ export default function AsyncQueueScreen() {
                     {queue.status === 'WAITING' ? (
                       <TouchableOpacity
                         onPress={() => changeStatus(queue, 'CALLED')}
-                        disabled={busy}
+                        disabled={!!busyId || saving || refreshing}
                         style={[styles.callBtn, { backgroundColor: c.primary, opacity: busy ? 0.5 : 1 }]}
                         accessibilityRole="button"
                         accessibilityLabel={`Panggil ${queue.queueNumber}`}

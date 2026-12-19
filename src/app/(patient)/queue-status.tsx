@@ -1,20 +1,18 @@
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from "expo-router";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PatientHeader } from "@/components/ui/PatientHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import type { QueueStatus } from "@/types";
 import { useColors } from "@/hooks/useMedicQTheme";
-import { useAuthStore } from "@/hooks/useAuthStore";
+import { OutlineButton } from "@/components/ui/OutlineButton";
 import { usePatientQueue } from "@/hooks/usePatientQueue";
 
 export default function QueueStatusScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { user } = useAuthStore();
-  
-  const { myQueue, serviceQueues, position, currentServing, isLoading, error } = usePatientQueue(user?.uid);
+
+  const { myQueue, serviceQueues, position, currentServing, isLoading, error, retry } = usePatientQueue();
 
   if (isLoading) {
     return (
@@ -33,6 +31,7 @@ export default function QueueStatusScreen() {
           {error ? 'Status antrean belum dapat dimuat' : 'Anda belum memiliki nomor antrean.'}
         </Text>
         {error ? <Text style={[styles.errorMessage, { color: c.onSurfaceVariant }]}>{error}</Text> : null}
+        {error ? <OutlineButton label="Coba lagi" onPress={retry} /> : null}
         <TouchableOpacity onPress={() => router.replace('/(auth)/patient-access')} style={styles.backButton}>
           <Text style={[styles.backButtonText, { color: c.primary }]}>Kembali ke akses pasien</Text>
         </TouchableOpacity>
@@ -40,11 +39,7 @@ export default function QueueStatusScreen() {
     );
   }
 
-  // Waiting list is all queues except completed/skipped
-  const waitingList = serviceQueues
-    .filter((q) => q.status !== 'COMPLETED' && q.status !== 'SKIPPED')
-    .sort((a, b) => (a.queueOrder ?? a.sequenceNumber) - (b.queueOrder ?? b.sequenceNumber))
-    .slice(0, 10); // Show max 10 queues for performance
+  const waitingList = serviceQueues.slice(0, 10);
 
   return (
     <View style={[styles.flex, { backgroundColor: c.background }]}>
@@ -61,6 +56,7 @@ export default function QueueStatusScreen() {
         />
 
         <View style={styles.body}>
+          {error ? <OutlineButton label={error + " Coba lagi"} onPress={retry} /> : null}
           {/* Nomor Anda */}
           <View
             style={[
