@@ -1,95 +1,129 @@
-import { supabase } from '@/lib/supabase';
-import { toDate } from '@/lib/date';
-import type { PatientModel } from '@/types';
-
-type PatientRow = Record<string, any> & { id: string };
-
-function mapPatient(row: PatientRow): PatientModel {
-  return {
-    id: row.id,
-    nik: row.nik ?? '',
-    fullName: row.fullName ?? '',
-    dateOfBirth: toDate(row.dateOfBirth),
-    gender: row.gender,
-    address: row.address ?? '',
-    phoneNumber: row.phoneNumber ?? '',
-    isVerified: Boolean(row.isVerified),
-    medicalRecordNumber: row.medicalRecordNumber ?? undefined,
-    createdAt: toDate(row.createdAt),
-    updatedAt: toDate(row.updatedAt),
-  };
-}
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  type QueryDocumentSnapshot,
+  type QuerySnapshot,
+  startAfter,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import { db, Collections, fromFirestore } from '@/services/firebase';
+import { PatientModel } from '@/types';
 
 function buildMedicalRecordNumber(id: string, nik: string): string {
+  // Dipakai untuk data baru. Data lama tetap kompatibel karena field ini optional.
   const source = (id || nik).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
   return `RM-${source.slice(-8)}`;
 }
 
 export class PatientRepository {
   async getById(id: string): Promise<PatientModel | null> {
-    const { data, error } = await supabase.from('patients').select('*').eq('id', id).maybeSingle();
-    if (error) throw error;
-    return data ? mapPatient(data as PatientRow) : null;
+    const docRef = doc(db, Collections.PATIENTS, id);
+    const snap = await getDoc(docRef);
+    if (!snap.exists()) return null;
+    return { id: snap.id, ...fromFirestore(snap.data()) } as unknown as PatientModel;
   }
 
   async upsert(
     id: string,
     data: Omit<PatientModel, 'id' | 'createdAt' | 'updatedAt'>,
   ): Promise<void> {
-    const existing = await this.getById(id);
-    const payload = {
-      id,
-      nik: data.nik,
-      fullName: data.fullName.trim(),
-      dateOfBirth: data.dateOfBirth.toISOString().slice(0, 10),
-      gender: data.gender,
-      address: data.address.trim(),
-      phoneNumber: data.phoneNumber,
-      isVerified: data.isVerified,
-      medicalRecordNumber: data.medicalRecordNumber || existing?.medicalRecordNumber || buildMedicalRecordNumber(id, data.nik),
-      updatedAt: new Date().toISOString(),
-      ...(!existing ? { createdAt: new Date().toISOString() } : {}),
-    };
-    const { error } = await supabase.from('patients').upsert(payload, { onConflict: 'id' });
-    if (error) throw error;
-  }
+    const docRef = doc(db, Collections.PATIENTS, id);
+    const existing = await getDoc(docRef);
+    const medicalRecordNumber =
+      data.medicalRecordNumber ||
+      (existing.exists()
+        ? (existing.data().medicalRecordNumber as string | undefined)
+        : undefined) ||
+      buildMedicalRecordNumber(id, data.nik);
 
-  async setVerified(id: string, isVerified: boolean): Promise<void> {
-    const { error } = await supabase.from('patients').update({ isVerified, updatedAt: new Date().toISOString() }).eq('id', id);
-    if (error) throw error;
+    const payload = {
+      ...data,
+      medicalRecordNumber,
+    };
+
+    if (existing.exists()) {
+      await updateDoc(docRef, {
+        ...payload,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(docRef, {
+        ...payload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
   }
 
   async searchByNik(nik: string): Promise<PatientModel | null> {
-    const { data, error } = await supabase.from('patients').select('*').eq('nik', nik.trim()).maybeSingle();
-    if (error) throw error;
-    return data ? mapPatient(data as PatientRow) : null;
+    const q = query(
+      collection(db, Collections.PATIENTS),
+      where('nik', '==', nik),
+      limit(1),
+    );
+    const snap = await getDocs(q);
+    if (snap.empty) return null;
+    const docSnap = snap.docs[0];
+    return { id: docSnap.id, ...fromFirestore(docSnap.data()) } as unknown as PatientModel;
   }
 
   async search(term: string): Promise<PatientModel[]> {
-    const normalized = term.trim();
+    const normalized = term.trim().toLowerCase();
     if (!normalized) return [];
+
+    // Exact NIK lookup first (efficient common path).
     if (/^\d{16}$/.test(normalized)) {
       const exact = await this.searchByNik(normalized);
       return exact ? [exact] : [];
     }
-    const byId = await this.getById(normalized);
-    if (byId) return [byId];
-    const { data, error } = await supabase.from('patients').select('*').or(
-      `fullName.ilike.%${normalized.replace(/[%_,]/g, '')}%,medicalRecordNumber.ilike.%${normalized.replace(/[%_,]/g, '')}%,nik.ilike.%${normalized.replace(/[%_,]/g, '')}%`,
-    ).limit(50);
-    if (error) throw error;
-    return (data ?? []).map((row) => mapPatient(row as PatientRow));
-  }
 
-  async listAll(): Promise<PatientModel[]> {
-    const { data, error } = await supabase.from('patients').select('*').order('createdAt', { ascending: false });
-    if (error) throw error;
-    return (data ?? []).map((row) => mapPatient(row as PatientRow));
+    // Exact document ID lookup (useful when staff has a medical record/document ID).
+    const byId = normalized.includes('/') ? null : await this.getById(term.trim());
+    if (byId) return [byId];
+
+    const patients = collection(db, Collections.PATIENTS);
+    if (/^rm-[a-z0-9]{8}$/.test(normalized)) {
+      const exact = await getDocs(query(patients, where('medicalRecordNumber', '==', normalized.toUpperCase()), limit(1)));
+      if (!exact.empty) {
+        const match = exact.docs[0];
+        return [{ id: match.id, ...fromFirestore(match.data()) } as unknown as PatientModel];
+      }
+    }
+    // Nama dan nomor parsial tetap dapat dicari pada data lama tanpa indeks teks.
+    const results: PatientModel[] = [];
+    const pageSize = 40;
+    let cursor: QueryDocumentSnapshot | undefined;
+    while (results.length < 30) {
+      const page: QuerySnapshot = await getDocs(query(
+        patients,
+        ...(cursor ? [startAfter(cursor)] : []),
+        limit(pageSize),
+      ));
+      for (const item of page.docs) {
+        const raw = item.data();
+        if ([raw.fullName, raw.medicalRecordNumber, raw.nik].some(
+          field => typeof field === 'string' && field.toLowerCase().includes(normalized),
+        )) {
+          results.push({ id: item.id, ...fromFirestore(raw) } as unknown as PatientModel);
+          if (results.length === 30) break;
+        }
+      }
+      if (page.size < pageSize) break;
+      cursor = page.docs[page.size - 1];
+    }
+    return results;
   }
 
   async delete(id: string): Promise<void> {
-    const { error } = await supabase.from('patients').delete().eq('id', id);
-    if (error) throw error;
+    await deleteDoc(doc(db, Collections.PATIENTS, id));
   }
 }
 

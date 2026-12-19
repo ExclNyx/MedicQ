@@ -1,85 +1,47 @@
-import { Stack, Redirect } from 'expo-router';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { useEffect, useState } from 'react';
-import { useColors } from '@/hooks/useMedicQTheme';
+import { Redirect, Stack } from 'expo-router';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { OutlineButton } from '@/components/ui/OutlineButton';
 import { useAuthStore } from '@/hooks/useAuthStore';
-import { registrationRepository } from '@/services/registration.repository';
+import { useColors } from '@/hooks/useMedicQTheme';
+import { usePatientAlerts } from '@/hooks/usePatientAlerts';
+import { PatientQueueContext, usePatientSubscription } from '@/hooks/usePatientQueue';
 
 export default function PatientLayout() {
+  const user = useAuthStore(state => state.user);
+  const ready = useAuthStore(state => state.isInitialized);
+  if (!ready) return <ActivityIndicator style={styles.center} />;
+  if (!user) return <Redirect href="/(auth)/login" />;
+  if (user.role !== 'patient') return <Redirect href="/" />;
+  return <PatientStack key={user.uid} uid={user.uid} />;
+}
+
+function PatientStack({ uid }: { uid: string }) {
   const c = useColors();
-  const user = useAuthStore((state) => state.user);
-  const isInitialized = useAuthStore((state) => state.isInitialized);
-  const [checkingAccess, setCheckingAccess] = useState(true);
-  const [hasPatientAccess, setHasPatientAccess] = useState(false);
+  const queue = usePatientSubscription(uid);
+  usePatientAlerts(queue.myQueue, queue.position, queue.aheadQueues);
 
-  useEffect(() => {
-    if (!isInitialized) return;
-
-    if (!user?.uid) {
-      setCheckingAccess(false);
-      setHasPatientAccess(false);
-      return;
-    }
-
-    setCheckingAccess(true);
-    const unsub = registrationRepository.listenPatientToday(
-      user.uid,
-      (registration) => {
-        // Pasien baru boleh membuka area pasien setelah nomor antrean diterbitkan.
-        const allowed = Boolean(registration?.queueId && registration.status !== 'CANCELLED');
-        setHasPatientAccess(allowed);
-        setCheckingAccess(false);
-      },
-      (error) => {
-        console.warn('[MedicQ] Tidak dapat memeriksa akses pasien:', error.message);
-        setHasPatientAccess(false);
-        setCheckingAccess(false);
-      },
-    );
-
-    return () => unsub();
-  }, [isInitialized, user?.uid]);
-
-  if (!isInitialized || checkingAccess) {
+  if (queue.registrationError) {
     return (
-      <View style={[styles.loader, { backgroundColor: c.background }]}> 
-        <ActivityIndicator size="large" color={c.primary} />
+      <View style={styles.center}>
+        <Text accessibilityRole="alert" style={{ color: c.onSurface }}>{queue.registrationError}</Text>
+        <OutlineButton label="Coba lagi" onPress={queue.retry} />
       </View>
     );
   }
-
-  if (!user) {
-    return <Redirect href="/(auth)/login" />;
-  }
-
-  if (user.role !== 'patient') {
-    if (user.role === 'admin') return <Redirect href="/(admin)/dashboard" />;
-    if (user.role === 'staff') return <Redirect href="/(staff)/dashboard" />;
-    return <Redirect href="/(auth)/login" />;
-  }
-
-  if (!hasPatientAccess) {
-    return <Redirect href="/(auth)/patient-access" />;
-  }
+  if (queue.myRegistration === undefined) return <ActivityIndicator style={styles.center} color={c.primary} />;
+  if (!queue.hasAccess) return <Redirect href="/(auth)/patient-access" />;
 
   return (
-    <Stack
-      screenOptions={{
-        headerShown: false,
-        contentStyle: { backgroundColor: c.background },
-      }}
-    >
-      <Stack.Screen name="home" />
-      <Stack.Screen name="queue-status" />
-      <Stack.Screen name="history" />
-    </Stack>
+    <PatientQueueContext.Provider value={queue}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.background } }}>
+        <Stack.Screen name="home" />
+        <Stack.Screen name="queue-status" />
+        <Stack.Screen name="history" />
+      </Stack>
+    </PatientQueueContext.Provider>
   );
 }
 
 const styles = StyleSheet.create({
-  loader: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 16 },
 });

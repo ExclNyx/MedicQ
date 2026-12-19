@@ -11,7 +11,7 @@ import type { QueueModel } from '@/types';
  *  - Nomor pasien dipanggil (atau dipanggil ulang) -> success haptics + notifikasi.
  *
  * Setiap kejadian punya kunci unik yang disimpan di store (lastNotifiedEvent),
- * sehingga event Supabase Realtime yang berulang atau pindah layar tidak memicu
+ * sehingga snapshot Firestore yang berulang atau pindah layar tidak memicu
  * getaran dua kali.
  */
 export function usePatientAlerts(
@@ -22,9 +22,6 @@ export function usePatientAlerts(
   const lastNotifiedEvent = useQueueStore((state) => state.lastNotifiedEvent);
   const setLastNotifiedEvent = useQueueStore((state) => state.setLastNotifiedEvent);
 
-  useEffect(() => {
-    void notificationService.prepare();
-  }, []);
 
   useEffect(() => {
     if (!myQueue) return;

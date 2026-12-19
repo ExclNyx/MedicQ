@@ -1,6 +1,7 @@
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LocationObject, LocationObjectCoords } from 'expo-location';
-import { CLINIC } from '@/constants/clinic';
+import { CLINIC, GEOFENCE_EXIT_MARGIN } from '@/constants/clinic';
 import {
   Coords,
   distanceMeters,
@@ -24,16 +25,19 @@ export function useClinicLocation() {
   const inside = distance !== null && distance <= CLINIC.radius;
 
   const onFix = useCallback((loc: LocationObject) => {
+    setError(null);
     setCoords(loc.coords);
     // Geocoding dibatasi: hanya jika pindah >50 m dari titik geocode terakhir.
     const last = lastGeocoded.current;
     if (!last || distanceMeters(last, loc.coords) > 50) {
       lastGeocoded.current = loc.coords;
-      reverseGeocode(loc.coords).then(setAddress).catch(() => setAddress(null));
+      reverseGeocode(loc.coords).catch(() => null).then(value => {
+        if (lastGeocoded.current === loc.coords) setAddress(value);
+      });
     }
   }, []);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     let sub: { remove: () => void } | undefined;
     let cancelled = false;
     (async () => {
@@ -42,36 +46,44 @@ export function useClinicLocation() {
         if (cancelled) return;
         setPermission(ok ? 'granted' : 'denied');
         if (!ok) return;
-        onFix(await getCurrentCoords());
+        const fix = await getCurrentCoords();
+        if (cancelled) return;
+        onFix(fix);
         const s = await watchCoords(onFix);
         if (cancelled) s.remove();
         else sub = s;
-      } catch (e: any) {
-        if (!cancelled) setError(e?.message || 'Lokasi tidak dapat dibaca.');
+      } catch {
+        if (!cancelled) setError('Lokasi tidak dapat dibaca. Aktifkan GPS dan coba lagi.');
       }
     })();
     return () => {
       cancelled = true;
+      lastGeocoded.current = null;
       sub?.remove(); // hentikan subscription agar GPS tidak terus aktif
     };
-  }, [onFix]);
+  }, [onFix]));
 
-  // Task 3B: event masuk/keluar area. shortcut: tanpa hysteresis, tambah margin jika notifikasi berkedip di tepi radius.
+  // Task 3B: event masuk/keluar area. Hysteresis: keluar hanya jika lewat radius + margin,
+  // supaya notifikasi tidak berkedip di tepi radius.
   useEffect(() => {
-    if (!coords || inside === wasInside.current) return;
-    wasInside.current = inside;
+    if (distance === null) return;
+    const nowInside = wasInside.current
+      ? distance <= CLINIC.radius + GEOFENCE_EXIT_MARGIN
+      : distance <= CLINIC.radius;
+    if (nowInside === wasInside.current) return;
+    wasInside.current = nowInside;
     notificationService.showLocalNotification(
-      inside ? 'Anda berada di area puskesmas' : 'Anda keluar dari area puskesmas',
-      inside ? 'Pendaftaran kunjungan dapat dilakukan.' : `Pendaftaran hanya bisa dalam radius ${CLINIC.radius} m.`,
+      nowInside ? 'Anda berada di area puskesmas' : 'Anda keluar dari area puskesmas',
+      nowInside ? 'Pendaftaran kunjungan dapat dilakukan.' : `Pendaftaran hanya bisa dalam radius ${CLINIC.radius} m.`,
     );
-  }, [inside, coords]);
+  }, [distance]);
 
   const refresh = useCallback(async () => {
     try {
       setError(null);
       onFix(await getCurrentCoords());
-    } catch (e: any) {
-      setError(e?.message || 'Lokasi tidak dapat dibaca.');
+    } catch {
+      setError('Lokasi tidak dapat dibaca. Aktifkan GPS dan coba lagi.');
     }
   }, [onFix]);
 

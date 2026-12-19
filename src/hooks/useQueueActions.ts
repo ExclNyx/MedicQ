@@ -1,6 +1,13 @@
-import { Alert } from 'react-native';
+import { getFirebaseErrorMessage } from '@/services/errorMessages';
+import { useRef } from 'react';
+import { Alert, Platform } from 'react-native';
 import { queueService } from '@/services/queue.service';
 import type { QueueModel } from '@/types';
+
+function notify(title: string, message: string) {
+  if (Platform.OS === 'web') window.alert(title + '\n' + message);
+  else Alert.alert(title, message);
+}
 
 /**
  * Aksi petugas pada antrean satu poli: panggil berikutnya, panggil ulang,
@@ -11,23 +18,31 @@ import type { QueueModel } from '@/types';
  * @param currentServing pasien yang sedang dipanggil (null/undefined bila belum ada)
  */
 export function useQueueActions(serviceId: string, currentServing?: QueueModel | null) {
+  const busy = useRef(false);
   const run = async (errorTitle: string, action: () => Promise<void>) => {
+    if (busy.current) return;
+    busy.current = true;
     try {
       await action();
     } catch (e) {
-      Alert.alert(errorTitle, e instanceof Error ? e.message : 'Terjadi kesalahan.');
+      notify(errorTitle, getFirebaseErrorMessage(e));
+    } finally {
+      busy.current = false;
     }
   };
 
   const callNext = () =>
     run('Gagal memanggil', async () => {
       const next = await queueService.callNext(serviceId);
-      if (!next) Alert.alert('Antrean kosong', 'Tidak ada pasien yang sedang menunggu.');
+      // Push "Giliran Anda" dikirim server (Cloud Function notifyQueueCalled).
+      if (!next) notify('Antrean kosong', 'Tidak ada pasien yang sedang menunggu.');
     });
 
   const recall = () =>
     run('Gagal memanggil ulang', async () => {
-      if (currentServing) await queueService.recallQueue(currentServing.id, serviceId);
+      if (currentServing) {
+        await queueService.recallQueue(currentServing.id, serviceId);
+      }
     });
 
   const skip = () =>

@@ -1,12 +1,11 @@
-import { Dimensions, StyleSheet, Text, View } from 'react-native';
+import { useMemo } from "react";
+import { ScrollView, useWindowDimensions, StyleSheet, Text, View } from 'react-native';
 import { displayPalette as TV } from '@/constants/colors';
 import type { QueueModel, ServiceModel } from '@/types';
 
-const { width, height } = Dimensions.get('window');
-const big = Math.min(width, height);
 
 interface Props {
-  service: ServiceModel | null;
+  service: Pick<ServiceModel, 'name'> | null;
   currentQueue: QueueModel | null;
   nextQueues: QueueModel[];
 }
@@ -14,14 +13,17 @@ interface Props {
 /**
  * Papan antrean TV ruang tunggu (PRD F-D01–D03).
  * Nomor dipanggil sangat besar; daftar berikutnya 5–10 nomor.
- * Update realtime lewat props dari Supabase Realtime listener.
+ * Update realtime lewat props dari Firestore listener.
  */
 export function DisplayBoard({ service, currentQueue, nextQueues }: Props) {
+  const { width, height } = useWindowDimensions();
+  const big = Math.min(width, height, 900);
+  const styles = useMemo(() => createStyles(big), [big]);
   const serviceName = service?.name?.toUpperCase() ?? 'ANTREAN';
   const next = nextQueues.slice(0, 10);
 
   return (
-    <View style={styles.container}>
+    <ScrollView contentContainerStyle={styles.container}>
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>PUSKESMAS</Text>
@@ -33,7 +35,7 @@ export function DisplayBoard({ service, currentQueue, nextQueues }: Props) {
         {currentQueue ? (
           <>
             <Text style={styles.nowServing}>NOMOR YANG DIPANGGIL</Text>
-            <Text style={styles.bigNumber}>{currentQueue.queueNumber}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={styles.bigNumber}>{currentQueue.queueNumber}</Text>
             <View style={styles.callBanner}>
               <Text style={styles.callText}>
                 SILAKAN MENUJU {serviceName}
@@ -69,13 +71,13 @@ export function DisplayBoard({ service, currentQueue, nextQueues }: Props) {
       <View style={styles.footer}>
         <Text style={styles.footerText}>Terima kasih atas kunjungan Anda</Text>
       </View>
-    </View>
+    </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (big: number) => StyleSheet.create({
   container: {
-    flex: 1,
+    flexGrow: 1,
     backgroundColor: TV.bg,
   },
   header: {
@@ -85,7 +87,7 @@ const styles = StyleSheet.create({
     backgroundColor: TV.headerBg,
   },
   headerTitle: {
-    fontSize: big * 0.045,
+    fontSize: Math.max(13, big * 0.045),
     fontWeight: '900',
     color: TV.onBg,
     letterSpacing: 6,
@@ -93,7 +95,7 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
   },
   headerSubtitle: {
-    fontSize: big * 0.032,
+    fontSize: Math.max(13, big * 0.032),
     fontWeight: '700',
     color: TV.muted,
     letterSpacing: 3,
@@ -103,13 +105,14 @@ const styles = StyleSheet.create({
   },
 
   mainSection: {
-    flex: 1,
+    flexGrow: 1,
+    paddingVertical: 16,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 24,
   },
   nowServing: {
-    fontSize: big * 0.035,
+    fontSize: Math.max(13, big * 0.035),
     fontWeight: '600',
     color: TV.muted,
     letterSpacing: 3,
@@ -118,10 +121,10 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
   },
   bigNumber: {
-    fontSize: big * 0.28,
+    fontSize: big * 0.21,
     fontWeight: '900',
     color: TV.accent,
-    letterSpacing: 10,
+    letterSpacing: 3,
     textAlign: 'center',
     alignSelf: 'stretch',
     textShadowColor: 'rgba(0,0,0,0.35)',
@@ -138,7 +141,7 @@ const styles = StyleSheet.create({
   },
   waitHint: {
     marginTop: 16,
-    fontSize: big * 0.028,
+    fontSize: Math.max(13, big * 0.028),
     color: TV.muted,
     textAlign: 'center',
     alignSelf: 'stretch',
@@ -153,7 +156,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   callText: {
-    fontSize: big * 0.032,
+    fontSize: Math.max(13, big * 0.032),
     fontWeight: '800',
     color: TV.bannerText,
     letterSpacing: 2,
@@ -167,7 +170,7 @@ const styles = StyleSheet.create({
   },
   nextTitle: {
     color: TV.muted,
-    fontSize: big * 0.022,
+    fontSize: Math.max(13, big * 0.022),
     fontWeight: '700',
     letterSpacing: 3,
     textAlign: 'center',
@@ -192,7 +195,7 @@ const styles = StyleSheet.create({
   },
   nextNumber: {
     color: TV.onBg,
-    fontSize: big * 0.04,
+    fontSize: Math.max(13, big * 0.04),
     fontWeight: '800',
     letterSpacing: 2,
     textAlign: 'center',
@@ -200,7 +203,7 @@ const styles = StyleSheet.create({
   },
   nextEmpty: {
     color: TV.muted,
-    fontSize: big * 0.026,
+    fontSize: Math.max(13, big * 0.026),
     textAlign: 'center',
     alignSelf: 'stretch',
   },
@@ -212,7 +215,7 @@ const styles = StyleSheet.create({
   },
   footerText: {
     color: TV.muted,
-    fontSize: big * 0.022,
+    fontSize: Math.max(13, big * 0.022),
     textAlign: 'center',
     alignSelf: 'stretch',
   },

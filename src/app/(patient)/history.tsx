@@ -1,9 +1,11 @@
+import { OutlineButton } from "@/components/ui/OutlineButton";
+import { getFirebaseErrorMessage } from "@/services/errorMessages";
 import { PatientHeader } from "@/components/ui/PatientHeader";
 import { useAuthStore } from "@/hooks/useAuthStore";
 import { useColors } from "@/hooks/useMedicQTheme";
 import { registrationService } from "@/services/registration.service";
 import type { RegistrationModel } from "@/types";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { format } from "date-fns";
 import { id } from "date-fns/locale";
 import { useEffect, useState } from "react";
@@ -58,21 +60,16 @@ function statusPresentation(
 export default function HistoryScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { user } = useAuthStore();
+  const user = useAuthStore(state => state.user);
+  const [revision, setRevision] = useState(0);
 
   const [history, setHistory] = useState<RegistrationModel[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!user?.uid) {
-      setLoading(false);
-      return;
-    }
-
+    if (!user?.uid) return;
     let active = true;
-    setLoading(true);
-    setLoadError(null);
 
     registrationService
       .getHistory(user.uid)
@@ -81,12 +78,7 @@ export default function HistoryScreen() {
       })
       .catch((error: unknown) => {
         if (!active) return;
-        const code = (error as Error & { code?: string })?.code;
-        setLoadError(
-          code === "permission-denied"
-            ? "Akses riwayat ditolak oleh kebijakan RLS Supabase."
-            : "Riwayat tidak dapat dimuat. Periksa koneksi internet dan konfigurasi Supabase.",
-        );
+        setLoadError(getFirebaseErrorMessage(error));
         setHistory([]);
       })
       .finally(() => {
@@ -96,7 +88,7 @@ export default function HistoryScreen() {
     return () => {
       active = false;
     };
-  }, [user?.uid]);
+  }, [user?.uid, revision]);
 
   return (
     <View style={[styles.flex, { backgroundColor: c.background }]}>
@@ -119,7 +111,7 @@ export default function HistoryScreen() {
             {loading ? "Memuat..." : `${history.length} kunjungan tercatat`}
           </Text>
         }
-        ListEmptyComponent={
+        ListEmptyComponent={loading ? undefined :
           <View style={styles.empty}>
             <View
               style={[styles.emptyIcon, { backgroundColor: c.surfaceSoft }]}
@@ -127,12 +119,17 @@ export default function HistoryScreen() {
               <Ionicons name="file-tray-outline" size={32} color={c.primary} />
             </View>
             <Text style={[styles.emptyTitle, { color: c.onSurface }]}>
-              Belum ada riwayat
+              {loadError ? "Riwayat belum dapat dimuat" : "Belum ada riwayat"}
             </Text>
             <Text style={[styles.emptyText, { color: c.onSurfaceVariant }]}>
               {loadError ??
                 "Kunjungan Anda akan muncul di sini setelah mendaftar."}
             </Text>
+            {loadError ? <OutlineButton label="Coba lagi" onPress={() => {
+              setLoading(true);
+              setLoadError(null);
+              setRevision(n => n + 1);
+            }} /> : null}
           </View>
         }
         renderItem={({ item }) => {

@@ -1,5 +1,6 @@
-import { getTodayString } from "@/lib/date";
-import { patientRepository } from "@/services/patient.repository";
+import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { Collections, db, getTodayString } from '@/services/firebase';
+import { VisitConflictError } from '@/services/errorMessages';
 import { registrationRepository } from "@/services/registration.repository";
 import { RegistrationModel } from "@/types";
 
@@ -7,17 +8,6 @@ export interface CreateRegistrationInput {
   patientId: string;
   patientName: string;
   isManual?: boolean;
-  /** Posisi pasien saat mendaftar (hasil expo-location). */
-  checkin?: { latitude: number; longitude: number; accuracy: number | null; distance: number };
-  /** Metadata surat rujukan yang sudah ter-upload ke Supabase Storage. */
-  referral?: { path: string; name: string; mime: string; size: number };
-}
-
-export interface VerifyAndComplaintInput {
-  registrationId: string;
-  staffId: string;
-  complaints: string[];
-  complaintNote: string;
 }
 
 export class RegistrationService {
@@ -42,39 +32,26 @@ export class RegistrationService {
       queueId: null,
       staffId: null,
       isManual: input.isManual ?? false,
-      checkinLatitude: input.checkin?.latitude ?? null,
-      checkinLongitude: input.checkin?.longitude ?? null,
-      checkinAccuracy: input.checkin?.accuracy ?? null,
-      checkinDistance: input.checkin?.distance ?? null,
-      referralPath: input.referral?.path ?? null,
-      referralName: input.referral?.name ?? null,
-      referralMime: input.referral?.mime ?? null,
-      referralSize: input.referral?.size ?? null,
     });
 
     return id;
   }
 
   async verifyPatient(registrationId: string, staffId: string): Promise<void> {
-    await registrationRepository.updateStatus(registrationId, "VERIFIED", {
-      staffId,
+    const ref = doc(db, Collections.REGISTRATIONS, registrationId);
+    await runTransaction(db, async tx => {
+      const visit = (await tx.get(ref)).data();
+      if (!visit || visit.visitDate !== getTodayString() || visit.queueId ||
+          !['REGISTRATION_PENDING', 'VERIFIED'].includes(visit.status)) {
+        throw new VisitConflictError();
+      }
+      if (visit.status === 'VERIFIED') return;
+      tx.update(doc(db, Collections.PATIENTS, visit.patientId), {
+        isVerified: true,
+        updatedAt: serverTimestamp(),
+      });
+      tx.update(ref, { status: 'VERIFIED', staffId, updatedAt: serverTimestamp() });
     });
-    const reg = await registrationRepository.getById(registrationId);
-    if (reg) {
-      await patientRepository.setVerified(reg.patientId, true);
-    }
-  }
-
-  async updateComplaints(input: VerifyAndComplaintInput): Promise<void> {
-    await registrationRepository.updateStatus(
-      input.registrationId,
-      "VERIFIED",
-      {
-        staffId: input.staffId,
-        complaints: input.complaints,
-        complaintNote: input.complaintNote,
-      },
-    );
   }
 
   async getPatientTodayRegistration(

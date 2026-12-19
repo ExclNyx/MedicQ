@@ -1,4 +1,5 @@
-import { Ionicons } from '@expo/vector-icons';
+import { getFirebaseErrorMessage } from '@/services/errorMessages';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
@@ -21,17 +22,13 @@ import { getPoliRecommendation } from '@/services/poli-recommendation';
 import { DEFAULT_SERVICES } from '@/constants/poli-options';
 import { useColors } from '@/hooks/useMedicQTheme';
 import { useAuthStore } from '@/hooks/useAuthStore';
-import { registrationService } from '@/services/registration.service';
-import { registrationRepository } from '@/services/registration.repository';
 import { queueService } from '@/services/queue.service';
-import { useQueueStore } from '@/hooks/useQueueStore';
 
 export default function ComplaintFormScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const { regId } = useLocalSearchParams();
   const { user } = useAuthStore();
-  const { verifiedRegistrations } = useQueueStore();
 
   const [selectedComplaints, setSelectedComplaints] = useState<string[]>([]);
   const [note, setNote] = useState('');
@@ -64,32 +61,23 @@ export default function ComplaintFormScreen() {
 
     setLoading(true);
     try {
-      await registrationService.updateComplaints({
+      const queue = await queueService.assignQueue({
         registrationId: regId,
         staffId: user.uid,
         complaints: selectedComplaints,
-        complaintNote: note
-      });
-
-      const reg = verifiedRegistrations.find(r => r.id === regId)
-        ?? await registrationRepository.getById(regId);
-      if (!reg) throw new Error('Registrasi tidak ditemukan.');
-
-      const queue = await queueService.assignQueue({
-        registrationId: reg.id,
-        patientId: reg.patientId,
-        patientName: reg.patientName,
+        complaintNote: note.trim(),
         serviceId: svc.id,
         serviceName: svc.name,
       });
 
+      if (Platform.OS === 'web') return router.navigate('/(staff)/dashboard');
       Alert.alert(
         'Nomor Antrean Dibuat',
-        `Pasien masuk ke ${svc.name}.\n\nNomor Antrean: ${queue.queueNumber}`,
+        `Pasien masuk ke ${queue.serviceName}.\n\nNomor Antrean: ${queue.queueNumber}`,
         [{ text: 'Ke Dashboard', onPress: () => router.navigate('/(staff)/dashboard') }],
       );
     } catch (e: any) {
-      Alert.alert('Gagal', e.message);
+      setError(getFirebaseErrorMessage(e));
     } finally {
       setLoading(false);
     }

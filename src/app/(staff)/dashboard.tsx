@@ -1,13 +1,14 @@
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { format } from "date-fns";
 import { id as localeId } from "date-fns/locale";
 import { router } from "expo-router";
-import { useState } from "react";
+import { memo, useState } from "react";
 import {
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -58,7 +59,7 @@ const MENU_ITEMS = [
     slug: "antrian-rest",
     title: "Antrean (REST API)",
     description:
-      "Ambil, tambah, dan ubah status antrean lewat async fetch (GET, POST, PATCH).",
+      "Daftarkan pasien tanpa aplikasi dan perbarui status antrean.",
     icon: "cloud-download-outline" as const,
     group: "antrian",
   },
@@ -91,17 +92,17 @@ const MENU_ITEMS = [
     group: "laporan",
   },
   {
-    slug: "users-api",
-    title: "Daftar pengguna API",
-    description: "Melihat daftar nama.",
-    icon: "list-outline" as const,
+    slug: "display",
+    title: "Layar ruang tunggu",
+    description: "Tampilkan nomor antrean poli tanpa data pasien.",
+    icon: "tv-outline" as const,
     group: "antrian",
   },
 ] as const;
 
-type MenuGroup = "pelayanan" | "pasien" | "antrian" | "laporan";
+type MenuGroup = "pasien" | "antrian" | "laporan";
 
-const GROUPS: Array<{ key: MenuGroup; title: string; subtitle: string }> = [
+const GROUPS: { key: MenuGroup; title: string; subtitle: string }[] = [
   {
     key: "pasien",
     title: "Data & Verifikasi",
@@ -119,7 +120,7 @@ const GROUPS: Array<{ key: MenuGroup; title: string; subtitle: string }> = [
   },
 ];
 
-function StatCard({
+const StatCard = memo(function StatCard({
   icon,
   label,
   value,
@@ -149,7 +150,7 @@ function StatCard({
       <Text style={[styles.statNote, { color: c.outline }]}>{note}</Text>
     </View>
   );
-}
+});
 
 function MenuCard({
   title,
@@ -202,8 +203,10 @@ function MenuCard({
 export default function StaffDashboardScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const { width, fontScale } = useWindowDimensions();
   const user = useAuthStore((state) => state.user);
-  const { selectedServiceId, setSelectedServiceId } = useQueueStore();
+  const selectedServiceId = useQueueStore(state => state.selectedServiceId);
+  const setSelectedServiceId = useQueueStore(state => state.setSelectedServiceId);
   const serviceId = selectedServiceId || DEFAULT_SERVICES[0].id;
 
   const {
@@ -215,7 +218,7 @@ export default function StaffDashboardScreen() {
     staffServiceQueues,
   } = useStaffQueue(serviceId);
 
-  const [expanded, setExpanded] = useState<MenuGroup | null>("pelayanan");
+  const [expanded, setExpanded] = useState<MenuGroup | null>(null);
   const activeService =
     services.find((s) => s.id === serviceId) ||
     DEFAULT_SERVICES.find((s) => s.id === serviceId) ||
@@ -247,8 +250,8 @@ export default function StaffDashboardScreen() {
   );
 
   const goToMenu = (slug: string) => {
-    if (slug === "pendaftaran") {
-      router.push("/(staff)/dashboard");
+    if (slug === "display") {
+      router.push({ pathname: "/display", params: { serviceId } });
       return;
     }
     router.push(`/(staff)/${slug}`);
@@ -287,7 +290,7 @@ export default function StaffDashboardScreen() {
                 Ringkasan Hari Ini
               </Text>
               <Text style={[styles.sectionSub, { color: c.onSurfaceVariant }]}>
-                Data yang tersambung langsung ke Supabase.
+                Data yang tersambung langsung ke Firestore.
               </Text>
             </View>
             <View
@@ -411,7 +414,7 @@ export default function StaffDashboardScreen() {
               onPress={callNext}
             />
 
-            <View style={styles.actionRow}>
+            <View style={[styles.actionRow, width / fontScale < 520 && { flexDirection: "column" }]}>
               <OutlineButton
                 label="Panggil Ulang"
                 icon="refresh-outline"
@@ -532,8 +535,8 @@ const styles = StyleSheet.create({
   staffBadgeText: { fontSize: 11, fontWeight: "800", letterSpacing: 0.5 },
   statsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   statCard: {
-    width: "48%",
-    minWidth: 150,
+    flexBasis: 148,
+    flexShrink: 1,
     flexGrow: 1,
     borderRadius: 18,
     borderWidth: 1,
@@ -588,6 +591,7 @@ const styles = StyleSheet.create({
   // Baris tombol Kontrol Antrean
   actionRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 10,
     width: "100%",
   },

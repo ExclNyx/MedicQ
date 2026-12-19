@@ -1,11 +1,11 @@
-import { Ionicons } from '@expo/vector-icons';
+import { getFirebaseErrorMessage } from '@/services/errorMessages';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { OutlineButton } from '@/components/ui/OutlineButton';
-import { ReferralPicker } from '@/components/referral/ReferralPicker';
 import { LocationPanel } from '@/components/location/LocationPanel';
 import { PatientHeader } from '@/components/ui/PatientHeader';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
@@ -14,7 +14,6 @@ import { useClinicLocation } from '@/hooks/useClinicLocation';
 import { useColors } from '@/hooks/useMedicQTheme';
 import { useAuthStore } from '@/hooks/useAuthStore';
 import { registrationService } from '@/services/registration.service';
-import { removeReferral, uploadReferral, type ReferralFile, type ReferralMeta } from '@/services/referral.service';
 
 const STEPS = [
   {
@@ -25,7 +24,7 @@ const STEPS = [
   {
     icon: 'shield-checkmark-outline' as const,
     title: 'Verifikasi petugas',
-    text: 'Datang ke receptionist/petugas untuk cek identitas.',
+    text: 'Datang ke petugas untuk cek identitas.',
   },
   {
     icon: 'chatbox-ellipses-outline' as const,
@@ -44,33 +43,27 @@ export default function PatientVisitRegistrationScreen() {
   const insets = useSafeAreaInsets();
   const user = useAuthStore((state) => state.user);
   const [loading, setLoading] = useState(false);
-  const [referral, setReferral] = useState<ReferralFile | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const loc = useClinicLocation();
   const blocked = GEOFENCE_ENFORCED && !loc.inside;
 
   const handleSubmit = async () => {
     if (!user || loading || blocked) return;
+    setError(null);
     setLoading(true);
-    let uploaded: ReferralMeta | null = null;
     try {
-      // 1) upload surat rujukan (jika ada) ke Supabase Storage  2) simpan lokasi + metadata ke tabel registrations
-      if (referral) uploaded = await uploadReferral(user.uid, referral);
       await registrationService.createRegistration({
         patientId: user.uid,
         patientName: user.displayName,
-        checkin: loc.coords && loc.distance !== null
-          ? { latitude: loc.coords.latitude, longitude: loc.coords.longitude, accuracy: loc.coords.accuracy ?? null, distance: loc.distance }
-          : undefined,
-        referral: uploaded ?? undefined,
       });
+      if (Platform.OS === 'web') return router.back();
       Alert.alert(
         'Pendaftaran Berhasil',
-        'Pendaftaran sudah masuk. Silakan datang ke receptionist/petugas untuk verifikasi identitas, menyampaikan keluhan, dan mendapatkan poli serta nomor antrean.',
+        'Pendaftaran sudah masuk. Silakan datang ke petugas untuk verifikasi identitas, menyampaikan keluhan, dan mendapatkan poli serta nomor antrean.',
         [{ text: 'OK', onPress: () => router.back() }],
       );
     } catch (error: any) {
-      if (uploaded) removeReferral(uploaded.path).catch(() => {}); // jangan tinggalkan berkas yatim
-      Alert.alert('Gagal', error?.message || 'Tidak dapat membuat pendaftaran hari ini.');
+      setError(getFirebaseErrorMessage(error));
     } finally {
       setLoading(false);
     }
@@ -91,8 +84,6 @@ export default function PatientVisitRegistrationScreen() {
           </View>
 
           <LocationPanel {...loc} />
-
-          <ReferralPicker value={referral} onChange={setReferral} disabled={loading} />
 
           <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.cardBorder }]}> 
             <Text style={[styles.sectionTitle, { color: c.onSurface }]}>Alur kunjungan</Text>
@@ -119,6 +110,7 @@ export default function PatientVisitRegistrationScreen() {
             <Text style={[styles.tipText, { color: c.onSurfaceVariant }]}>Bawa KTP atau identitas resmi saat datang agar proses verifikasi lebih cepat.</Text>
           </View>
 
+          {error && <Text accessibilityRole="alert" style={{ color: c.statusSkipped }}>{error}</Text>}
           <PrimaryButton label="YA, DAFTAR SEKARANG" onPress={handleSubmit} loading={loading} disabled={blocked} />
           <OutlineButton label="Batal" tone="danger" onPress={() => router.back()} />
         </View>

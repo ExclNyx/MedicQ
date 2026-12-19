@@ -1,9 +1,10 @@
-import { Ionicons } from '@expo/vector-icons';
+import { getFirebaseErrorMessage } from '@/services/errorMessages';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import {
-  Alert,
   ActivityIndicator,
+  FlatList,
   ScrollView,
   StyleSheet,
   Text,
@@ -18,14 +19,13 @@ import { RegistrationItem } from '@/components/staff/RegistrationItem';
 import { QueueListItem } from '@/components/staff/QueueListItem';
 import { StaffHeader } from '@/components/ui/StaffHeader';
 import { DEFAULT_SERVICES } from '@/constants/poli-options';
-import type { PatientModel } from '@/types';
+import type { PatientModel, QueueModel, RegistrationModel } from '@/types';
 import { useColors } from '@/hooks/useMedicQTheme';
 import { useAuthStore } from '@/hooks/useAuthStore';
 import { useQueueStore } from '@/hooks/useQueueStore';
 import { useQueueActions } from '@/hooks/useQueueActions';
 import { useStaffQueue } from '@/hooks/useStaffQueue';
 import { patientService } from '@/services/patient.service';
-import { registrationService } from '@/services/registration.service';
 
 const MODULES: Record<
   string,
@@ -120,11 +120,14 @@ export default function StaffModuleScreen() {
   const slug = typeof params.slug === 'string' ? params.slug : '';
   const module = MODULES[slug];
   const user = useAuthStore((state) => state.user);
-  const { selectedServiceId, setSelectedServiceId } = useQueueStore();
+  const selectedServiceId = useQueueStore(state => state.selectedServiceId);
+  const setSelectedServiceId = useQueueStore(state => state.setSelectedServiceId);
   const serviceId = selectedServiceId || DEFAULT_SERVICES[0].id;
-  const { pendingRegistrations, verifiedRegistrations, currentServing, waitingQueues, staffServiceQueues } = useStaffQueue(serviceId);
+  const { pendingRegistrations, verifiedRegistrations, currentServing, waitingQueues, completedQueues: completedOrSkipped } = useStaffQueue(serviceId);
   const [search, setSearch] = useState('');
   const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [searched, setSearched] = useState(false);
   const [results, setResults] = useState<PatientModel[]>([]);
   const activeService = DEFAULT_SERVICES.find((s) => s.id === serviceId) ?? DEFAULT_SERVICES[0];
 
@@ -134,11 +137,14 @@ export default function StaffModuleScreen() {
       setResults([]);
       return;
     }
+    if (searching) return;
+    setSearchError(null);
     setSearching(true);
     try {
       setResults(await patientService.search(term));
+      setSearched(true);
     } catch (e: any) {
-      Alert.alert('Gagal mencari pasien', e?.message || 'Terjadi kesalahan.');
+      setSearchError(getFirebaseErrorMessage(e));
     } finally {
       setSearching(false);
     }
@@ -153,11 +159,6 @@ export default function StaffModuleScreen() {
     router.push(`/(staff)/complaint-form?regId=${regId}`);
 
   const { callNext, recall, skip, complete } = useQueueActions(activeService.id, currentServing);
-
-  const completedOrSkipped = useMemo(
-    () => staffServiceQueues.filter((q) => q.status === 'COMPLETED' || q.status === 'SKIPPED'),
-    [staffServiceQueues],
-  );
 
   if (!module) {
     return (
@@ -181,7 +182,13 @@ export default function StaffModuleScreen() {
               <Ionicons name="search-outline" size={20} color={c.outline} />
               <TextInput
                 value={search}
-                onChangeText={setSearch}
+                editable={!searching}
+                onChangeText={value => {
+                  setSearch(value);
+                  setResults([]);
+                  setSearched(false);
+                  setSearchError(null);
+                }}
                 onSubmitEditing={doSearch}
                 placeholder="Contoh: 9171..., Budi, RM-..."
                 placeholderTextColor={c.outline}
@@ -193,8 +200,9 @@ export default function StaffModuleScreen() {
               </TouchableOpacity>
             </View>
           </View>
-          {results.map((patient) => <SearchResultCard key={patient.id} patient={patient} />)}
-          {!searching && search.trim() && results.length === 0 ? (
+          {searchError && <Text accessibilityRole="alert" style={{ color: c.error }}>{searchError}</Text>}
+          {results.length === 30 && <Text style={{ color: c.onSurfaceVariant }}>Menampilkan 30 hasil pertama. Perjelas kata pencarian untuk mempersempit hasil.</Text>}
+          {!searching && searched && !searchError && results.length === 0 ? (
             <View style={[styles.emptyCard, { backgroundColor: c.surface, borderColor: c.cardBorder }]}>
               <Ionicons name="search-outline" size={30} color={c.outline} />
               <Text style={[styles.emptyTitle, { color: c.onSurface }]}>Pasien tidak ditemukan</Text>
@@ -212,15 +220,8 @@ export default function StaffModuleScreen() {
           <View style={[styles.summaryCard, { backgroundColor: c.surface, borderColor: c.cardBorder }]}>
             <Text style={[styles.bigNumber, { color: c.primary }]}>{list.length}</Text>
             <Text style={[styles.cardTitle, { color: c.onSurface }]}>Menunggu Verifikasi</Text>
-            <Text style={[styles.cardDescription, { color: c.onSurfaceVariant }]}>Daftar ini memperbarui otomatis dari Supabase.</Text>
+            <Text style={[styles.cardDescription, { color: c.onSurfaceVariant }]}>Daftar ini memperbarui otomatis dari Firestore.</Text>
           </View>
-          {list.map((reg) => (
-            <RegistrationItem
-              key={reg.id}
-              registration={reg}
-              onVerify={() => openRegistration(reg.id, reg.patientId)}
-            />
-          ))}
           {list.length === 0 ? <Empty label="Tidak ada pendaftaran yang menunggu." /> : null}
         </View>
       );
@@ -231,14 +232,6 @@ export default function StaffModuleScreen() {
         <View style={styles.stack}>
           <Text style={[styles.sectionTitle, { color: c.onSurface }]}>Sudah Terverifikasi</Text>
           <Text style={[styles.sectionSub, { color: c.onSurfaceVariant }]}>Pilih pasien untuk mencatat keluhan dan menentukan poli.</Text>
-          {verifiedRegistrations.map((reg) => (
-            <RegistrationItem
-              key={reg.id}
-              registration={reg}
-              actionLabel="KELOLA & PILIH POLI"
-              onVerify={() => openComplaint(reg.id)}
-            />
-          ))}
           {verifiedRegistrations.length === 0 ? <Empty label="Belum ada pasien yang siap diproses." /> : null}
         </View>
       );
@@ -270,7 +263,6 @@ export default function StaffModuleScreen() {
           </View>
 
           <Text style={[styles.sectionTitle, { color: c.onSurface }]}>Daftar Tunggu ({waitingQueues.length})</Text>
-          {waitingQueues.map((queue, index) => <QueueListItem key={queue.id} queue={queue} position={index + 1} />)}
           {slug === 'antrian' && waitingQueues.length === 0 ? <Empty label="Tidak ada antrean menunggu." /> : null}
         </View>
       );
@@ -282,9 +274,8 @@ export default function StaffModuleScreen() {
           <View style={[styles.summaryCard, { backgroundColor: c.surface, borderColor: c.cardBorder }]}>
             <Text style={[styles.bigNumber, { color: c.primary }]}>{completedOrSkipped.length}</Text>
             <Text style={[styles.cardTitle, { color: c.onSurface }]}>Riwayat Hari Ini · {activeService.name}</Text>
-            <Text style={[styles.cardDescription, { color: c.onSurfaceVariant }]}>Selesai dan no-show yang sudah tercatat di Supabase.</Text>
+            <Text style={[styles.cardDescription, { color: c.onSurfaceVariant }]}>Selesai dan no-show yang sudah tercatat di Firestore.</Text>
           </View>
-          {completedOrSkipped.map((queue) => <QueueListItem key={queue.id} queue={queue} />)}
           {completedOrSkipped.length === 0 ? <Empty label="Belum ada riwayat untuk poli ini hari ini." /> : null}
         </View>
       );
@@ -298,23 +289,53 @@ export default function StaffModuleScreen() {
           </View>
           <Text style={[styles.cardTitle, { color: c.onSurface }]}>{module.title}</Text>
           <Text style={[styles.cardDescription, { color: c.onSurfaceVariant }]}>{module.description}</Text>
-          <Text style={[styles.note, { color: c.outline }]}>Modul ini menggunakan Supabase melalui service dan repository MedicQ yang sama.</Text>
+          <Text style={[styles.note, { color: c.outline }]}>Modul ini menggunakan Firebase/Firestore melalui service dan repository MedicQ yang sama.</Text>
         </View>
       </View>
     );
   };
 
+  const isWaiting = ['antrian', 'panggil-berikutnya', 'panggil-ulang', 'lewati-no-show'].includes(slug);
+  const isVerified = slug === 'keluhan' || slug === 'pilih-poli';
+  const rows = isWaiting ? waitingQueues
+    : slug === 'riwayat' ? completedOrSkipped
+    : slug === 'cari-pasien' ? results
+    : isVerified ? verifiedRegistrations
+    : slug === 'pendaftaran' || slug === 'verifikasi-pasien' ? pendingRegistrations : [];
+
   return (
-    <View style={[styles.container, { backgroundColor: c.background }]}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        <StaffHeader title={module.title} subtitle="Modul Petugas" right={undefined} />
+    <FlatList<PatientModel | RegistrationModel | QueueModel>
+      style={[styles.container, { backgroundColor: c.background }]}
+      contentContainerStyle={styles.scrollContent}
+      keyboardShouldPersistTaps="handled"
+      data={rows}
+      keyExtractor={item => item.id}
+      initialNumToRender={8}
+      windowSize={7}
+      ListHeaderComponent={<>
+        <StaffHeader title={module.title} subtitle="Modul Petugas" />
+        <View style={styles.body}>{renderBody()}</View>
+      </>}
+      renderItem={({ item, index }) => (
         <View style={styles.body}>
-          {renderBody()}
-          <OutlineButton label="Kembali ke Dashboard" icon="chevron-back" onPress={() => router.replace('/(staff)/dashboard')} />
-          <Text style={[styles.footerUser, { color: c.outline }]}>Masuk sebagai {user?.displayName ?? 'Petugas'} · role: staff</Text>
+          {'queueNumber' in item ? (
+            <QueueListItem queue={item} position={isWaiting ? index + 1 : undefined} />
+          ) : 'patientId' in item ? (
+            <RegistrationItem
+              registration={item}
+              actionLabel={isVerified ? 'KELOLA & PILIH POLI' : undefined}
+              onVerify={() => isVerified ? openComplaint(item.id) : openRegistration(item.id, item.patientId)}
+            />
+          ) : <SearchResultCard patient={item} />}
         </View>
-      </ScrollView>
-    </View>
+      )}
+      ListFooterComponent={
+        <View style={styles.body}>
+          <OutlineButton label="Kembali ke Dashboard" icon="chevron-back" onPress={() => router.dismissTo('/(staff)/dashboard')} />
+          <Text style={[styles.footerUser, { color: c.outline }]}>Masuk sebagai {user?.displayName ?? 'Petugas'}</Text>
+        </View>
+      }
+    />
   );
 }
 
