@@ -1,7 +1,6 @@
 /**
  * Server MedicQ (Cloud Functions v2).
  *
- *  mirrorPublicQueue  : salin queues -> public_queues TANPA nama/ID pasien.
  *  notifyQueueCalled  : kirim push "Giliran Anda" saat nomor dipanggil (bukan dari HP petugas lagi).
  *  scanKtp            : OCR KTP lewat server. API key OCR hanya ada di server (secret).
  */
@@ -16,7 +15,7 @@ const {
   REGION, OCR_URL, EXPO_PUSH_URL, OCR_MAX_PER_DAY, OCR_MAX_BASE64_CHARS,
 } = require('./config');
 const {
-  toPublicQueue, shouldNotifyCalled, buildCalledMessage,
+  shouldNotifyCalled, buildCalledMessage,
   isExpoPushToken, isDeadTokenTicket, validateImage, dayKey,
 } = require('./lib');
 
@@ -28,20 +27,7 @@ setGlobalOptions({ region: REGION, maxInstances: 5 });
 const OCR_SPACE_API_KEY = defineSecret('OCR_SPACE_API_KEY');
 
 /* ---------------------------------------------------------------- */
-/* 1. Salinan antrean yang aman dibaca pasien                        */
-/* ---------------------------------------------------------------- */
-exports.mirrorPublicQueue = onDocumentWritten('queues/{queueId}', async (event) => {
-  const ref = db.collection('public_queues').doc(event.params.queueId);
-  const after = event.data && event.data.after;
-  if (!after || !after.exists) {
-    await ref.delete();
-    return;
-  }
-  await ref.set(toPublicQueue(after.data()));
-});
-
-/* ---------------------------------------------------------------- */
-/* 2. Push notifikasi dari server                                    */
+/* 1. Push notifikasi dari server                                    */
 /* ---------------------------------------------------------------- */
 exports.notifyQueueCalled = onDocumentWritten('queues/{queueId}', async (event) => {
   const before = event.data && event.data.before && event.data.before.exists ? event.data.before.data() : null;
@@ -73,7 +59,7 @@ exports.notifyQueueCalled = onDocumentWritten('queues/{queueId}', async (event) 
 });
 
 /* ---------------------------------------------------------------- */
-/* 3. OCR KTP lewat server                                           */
+/* 2. OCR KTP lewat server                                           */
 /* ---------------------------------------------------------------- */
 async function consumeOcrQuota(uid) {
   const ref = db.collection('rate_limits').doc(`ocr_${uid}_${dayKey()}`);

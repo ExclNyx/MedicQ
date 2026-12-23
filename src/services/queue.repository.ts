@@ -62,8 +62,7 @@ export class QueueRepository {
   }
 
   /**
-   * Antrean poli versi AMAN (tanpa nama/ID pasien) untuk layar pasien.
-   * Disalin oleh server (Cloud Function mirrorPublicQueue).
+   * Nomor tanpa identitas pasien, disimpan dalam transaksi antrean petugas.
    */
   listenPublicByService(
     serviceId: string,

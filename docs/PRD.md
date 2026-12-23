@@ -20,7 +20,7 @@ Pasien mengetahui kapan harus menuju poli tanpa terus menanyakan posisi ke loket
 
 ## Data dan batasan
 
-- Profil akun ada di `users`, identitas di `patients`, kunjungan di `registrations`, serta nomor antrean di `queues`. Penghitung harian per poli ada di `queue_counters`. Server menyalin data terbatas ke `public_queues`.
+- Profil akun ada di `users`, identitas di `patients`, kunjungan di `registrations`, serta nomor antrean di `queues`. Penghitung harian per poli ada di `queue_counters`. Transaksi petugas juga menyimpan data terbatas ke `public_queues`. Firestore menolak transaksi jika isi kedua dokumen tidak cocok.
 - Pasien hanya boleh membaca rekam kunjungan dan antrean pribadinya. Papan antrean memakai data terbatas dan memerlukan sesi masuk. Akses petugas dan admin mengikuti aturan Firestore.
 - Pendaftaran memakai lokasi perangkat bila diaktifkan. Untuk penggunaan dengan data pasien nyata, validasi lokasi dan batas kunjungan juga perlu ditegakkan di server. Tinjau hak akses tiap petugas dan kebijakan penyimpanan data.
 - Pengelolaan akun petugas, perubahan konfigurasi poli, reservasi lintas hari, pembayaran, dan pengingat melalui SMS berada di luar alur aplikasi saat ini.

@@ -1,16 +1,32 @@
-# Server MedicQ (Cloud Functions)
+# Firebase MedicQ
 
-Server kecil di folder `functions/`. Tugasnya memindahkan hal sensitif dari HP ke server.
+## Antrean dengan paket Spark
+
+Jalankan perintah berikut dari folder utama setelah memeriksa proyek tujuan. Uji emulator memakai data fiktif.
+
+```sh
+npm run test:rules
+firebase deploy --project medicq --only firestore:rules,firestore:indexes
+```
+
+Gunakan aplikasi terbaru di seluruh loket. Versi lama yang hanya menulis `queues` dapat ditolak. Saat menerbitkan atau mengubah nomor, aplikasi petugas menulis `queues` dan `public_queues` dalam satu transaksi. Aturan Firestore memeriksa kecocokan kedua dokumen. Pasien hanya bisa membuka detail nomornya sendiri. Akun yang sudah masuk dapat membaca nomor, poli, tanggal, status, urutan dan jumlah panggilan di papan.
+
+Untuk menguji, daftarkan kunjungan fiktif lalu panggil, lewati dan selesaikan nomornya. Periksa tampilan pasien dan TV. Nomor lama yang belum memiliki salinan muncul setelah statusnya diperbarui melalui aplikasi baru.
+
+Untuk migrasi opsional, tinjau dahulu data lama dan akses akun admin. Dari folder `functions`, pasang dependensi dan autentikasi dengan Application Default Credentials. Tetapkan `GCLOUD_PROJECT` secara eksplisit lalu jalankan `node backfill-public-queues.js YYYY-MM-DD` untuk satu tanggal kunjungan. Skrip hanya menambahkan salinan yang belum ada.
+
+## Cloud Functions opsional
+
+Untuk push otomatis dan OCR, samakan `EXPO_PUBLIC_FUNCTIONS_REGION` dengan region di `functions/config.js`.
 
 | Function | Tugas | Kenapa di server |
 |---|---|---|
-| `mirrorPublicQueue` | Salin `queues` ke `public_queues` tanpa nama dan ID pasien | Pasien bisa lihat posisi antrean tanpa bisa baca data pasien lain |
 | `notifyQueueCalled` | Kirim push "Giliran Anda" saat nomor dipanggil | Tetap jalan walau app petugas tertutup. Petugas tidak bisa kirim pesan bebas |
 | `scanKtp` | OCR foto KTP | API key OCR hanya ada di server. Wajib login, maksimal 20 scan per akun per hari |
 
 ## Syarat
 
-1. Project Firebase harus paket **Blaze** (bayar sesuai pakai). Cloud Functions tidak jalan di paket gratis Spark. Pemakaian kecil biasanya tetap hampir Rp0, tapi kartu wajib terpasang. Pasang batas anggaran di Google Cloud Console → Billing → Budgets & alerts.
+1. Cloud Functions memerlukan **Blaze** dengan penagihan berdasarkan pemakaian. Tinjau biaya dan atur pemberitahuan anggaran sebelum mengaktifkan layanan.
 2. Node.js 22 dan Firebase CLI: `npm install -g firebase-tools`.
 
 ## Langkah pasang (sekali)
@@ -32,20 +48,9 @@ cd ..
 # 4. simpan API key OCR sebagai secret (akan diminta mengetik nilainya)
 firebase functions:secrets:set OCR_SPACE_API_KEY
 
-# 5. deploy server + rules baru
-firebase deploy --only functions,firestore:rules,firestore:indexes
-```
-
-Urutan penting: deploy **functions dulu atau bersamaan** dengan rules. Rules baru menutup `queues` untuk pasien, jadi aplikasi pasien harus sudah memakai `public_queues`.
-
-## Isi ulang antrean lama (sekali)
-
-Antrean yang dibuat sebelum server aktif belum punya salinan publik.
-
-```bash
-cd functions
-gcloud auth application-default login      # atau set GOOGLE_APPLICATION_CREDENTIALS
-node backfill-public-queues.js
+# 5. deploy kedua fungsi opsional dari folder utama
+cd ..
+firebase deploy --project medicq --only functions:notifyQueueCalled,functions:scanKtp
 ```
 
 ## Cek berhasil

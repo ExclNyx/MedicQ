@@ -1,17 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const fs = require('node:fs');
-const ts = require('typescript');
-
-// Muat logika TypeScript dengan pengganti Firebase lokal, tanpa koneksi atau akun pasien.
-function service(name, imports = {}) {
-  const { outputText } = ts.transpileModule(fs.readFileSync('src/services/' + name + '.ts', 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  });
-  const result = {};
-  new Function('exports', 'require', outputText)(result, id => imports[id]);
-  return result;
-}
+const service = require('./load-service.cjs');
 
 const { inferMimeType, extractKtpFromRawText } = service('ktp-parser');
 const { getFirebaseErrorMessage } = service('errorMessages');
@@ -39,7 +28,7 @@ test('Pesan error tidak meneruskan informasi internal', () => {
 // Simulasi transaksi dengan salinan data. Jika callback gagal, tidak ada tulis parsial.
 function queueFixture() {
   const today = '2026-12-19';
-  const collections = { SERVICES: 'services', PATIENTS: 'patients', REGISTRATIONS: 'visits', QUEUES: 'queues', QUEUE_COUNTERS: 'counter' };
+  const collections = { SERVICES: 'services', PATIENTS: 'patients', REGISTRATIONS: 'visits', QUEUES: 'queues', PUBLIC_QUEUES: 'public_queues', QUEUE_COUNTERS: 'counter' };
   let data = {
     'visits/r1': { status: 'REGISTRATION_PENDING', visitDate: today, patientId: 'p', patientName: 'Uji' },
     'patients/p': { isVerified: false },
@@ -53,7 +42,7 @@ function queueFixture() {
     'firebase/firestore': {
       serverTimestamp: () => 1,
       collection: (_, name) => name,
-      doc: (ref, name, key) => name ? { path: name + '/' + key } : { path: ref + '/' + (++id), id: String(id) },
+      doc: (ref, name, key) => name ? { path: name + '/' + key, id: key } : { path: ref + '/' + (++id), id: String(id) },
       runTransaction: async (_, run) => {
         const local = structuredClone(data);
         const result = await run({
@@ -119,6 +108,10 @@ test('Pasien loket dan pasien aplikasi memakai urutan poli yang sama tanpa nomor
   assert.equal(queue.registrationId, visit.registrationId);
   assert.equal(queue.status, 'WAITING');
   assert.equal(queue.complaintNote, undefined);
+  assert.deepEqual(f.data()['public_queues/' + saved.queueId], {
+    serviceId: 'umum', queueNumber: 'A-001', visitDate: '2026-12-19',
+    sequenceNumber: 1, queueOrder: 1, status: 'WAITING', callCount: 0,
+  });
   await assert.rejects(f.queue.registerManual({ ...visit, patientName: 'Orang lain' }));
   await f.verify();
   assert.equal((await f.assign()).queueNumber, 'A-002');
@@ -169,7 +162,8 @@ test('Pengiriman ulang menjaga nomor, keluhan, poli, dan status kunjungan', asyn
   assert.equal(f.data()['counter/umum_2026-12-19'].lastNumber, 1);
   assert.equal(f.data()['visits/r1'].status, 'QUEUED');
   assert.deepEqual(f.data()['visits/r1'].complaints, ['Demam']);
-  assert.equal(Object.keys(f.data()).length, 4);
+  assert.deepEqual(Object.keys(f.data()).filter(key => key.startsWith('public_queues/')), ['public_queues/' + q.id]);
+  assert.equal(f.data()['public_queues/' + q.id].queueNumber, q.queueNumber);
 });
 
 test('Verifikasi ditolak bila identitas di layar berbeda dari pasien pada kunjungan', async () => {
@@ -194,9 +188,11 @@ test('Panggilan ganda, panggil ulang dan selesai memperbarui nomor, poli dan kun
   await assert.rejects(f.queue.callQueue(q.id, 'umum'));
   await f.queue.recallQueue(q.id, 'umum');
   assert.equal(f.data()['queues/' + q.id].callCount, 2);
+  assert.equal(f.data()['public_queues/' + q.id].status, 'CALLED');
   await assert.rejects(f.queue.completeQueue(q.id, 'gigi'));
   await f.queue.completeQueue(q.id, 'umum');
   assert.equal(f.data()['queues/' + q.id].status, 'COMPLETED');
+  assert.equal(f.data()['public_queues/' + q.id].status, 'COMPLETED');
   assert.equal(f.data()['services/umum'].currentServingQueueId, null);
   assert.equal(f.data()['visits/r1'].status, 'COMPLETED');
   await assert.rejects(f.queue.recallQueue(q.id, 'umum'));
@@ -209,10 +205,14 @@ test('Panggilan berikutnya menutup kunjungan sebelumnya dan lewati mengantrekan 
   await f.queue.callQueue(q.id, 'umum');
   f.data()['queues/next'] = { ...q, queueNumber: 'A-002', sequenceNumber: 2, queueOrder: 2, registrationId: null };
   await f.queue.callQueue('next', 'umum');
+  assert.equal(f.data()['public_queues/' + q.id].status, 'COMPLETED');
+  assert.equal(f.data()['public_queues/next'].status, 'CALLED');
   assert.equal(f.data()['visits/r1'].status, 'COMPLETED');
   await f.queue.skipQueue('next');
   assert.equal(f.data()['queues/next'].status, 'WAITING');
   assert.equal(f.data()['queues/next'].queueOrder, 3);
+  assert.equal(f.data()['public_queues/next'].queueOrder, 3);
+  assert.equal(f.data()['public_queues/next'].status, 'WAITING');
   assert.equal(f.data()['services/umum'].currentServingQueueId, null);
 });
 

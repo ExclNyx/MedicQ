@@ -2,9 +2,8 @@
 
 /** Hanya field ini yang boleh tampil di public_queues. TIDAK ada nama atau ID pasien. */
 const PUBLIC_QUEUE_FIELDS = [
-  'queueNumber', 'serviceId', 'serviceName', 'visitDate', 'status',
-  'sequenceNumber', 'queueOrder', 'skipCount', 'callCount',
-  'createdAt', 'calledAt', 'servedAt', 'completedAt', 'lastSkippedAt',
+  'queueNumber', 'serviceId', 'visitDate', 'status',
+  'sequenceNumber', 'queueOrder', 'callCount',
 ];
 
 function toPublicQueue(data) {

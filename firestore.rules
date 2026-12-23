@@ -1,5 +1,11 @@
 rules_version = '2';
 
+// users/{uid}: displayName, email, role (patient/staff/admin), createdAt, pushToken opsional.
+// patients/{uid}: profil pasien dan status verifikasi. registrations/{id}: kunjungan per pasien.
+// queues/{id}: nomor privat dengan patientId dan registrationId. ID acak dari Firestore.
+// public_queues/{id}: nomor, poli, tanggal, status, urutan dan jumlah panggilan tanpa identitas.
+// services/{poli} dan queue_counters/{poli_tanggal}: nomor aktif dan penghitung milik petugas.
+// notifications/{id}: pesan milik patientId. Koleksi lain hanya dapat diakses server.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() {
@@ -13,7 +19,7 @@ service cloud.firestore {
     function userRole() {
       return signedIn()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
+        ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', null)
         : null;
     }
 
@@ -100,26 +106,44 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // SERVICE / POLI definitions have no patient-specific private fields.
+    // Penanda panggilan aktif dipakai dalam transaksi petugas.
     match /services/{serviceId} {
-      allow read: if true;
-      allow write: if isStaffOrAdmin();
+      allow read, write: if isStaffOrAdmin();
     }
 
-    // QUEUES: berisi nama + ID pasien, jadi TIDAK lagi publik.
-    // Boleh dibaca: petugas/admin, atau pasien pemilik nomor itu sendiri.
+    // Periksa kedua sisi sesudah transaksi. Kolom tambahan selalu ditolak.
+    function validBoard(id, board, queue) {
+      return id.matches('[a-zA-Z0-9]{20}')
+        && board.keys().hasOnly(['queueNumber', 'serviceId', 'visitDate', 'status', 'sequenceNumber', 'queueOrder', 'callCount'])
+        && board.callCount is int && board.callCount >= 0 && board.callCount == queue.get('callCount', 0)
+        && board.queueNumber.matches('[A-E]-[0-9]{3,9}')
+        && board.serviceId in ['poli_umum', 'poli_gigi', 'kia', 'lansia', 'poli_lainnya']
+        && board.visitDate.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && board.status in ['WAITING', 'CALLED', 'SERVING', 'COMPLETED']
+        && board.sequenceNumber is int && board.sequenceNumber > 0
+        && board.queueOrder is int && board.queueOrder > 0
+        && board.queueNumber == queue.queueNumber && board.serviceId == queue.serviceId
+        && board.visitDate == queue.visitDate && board.status == queue.status
+        && board.sequenceNumber == queue.sequenceNumber
+        && board.queueOrder == queue.get('queueOrder', queue.sequenceNumber);
+    }
+
     match /queues/{queueId} {
       allow read: if isStaffOrAdmin()
         || (signedIn() && resource.data.patientId == request.auth.uid);
-      allow create, update: if isStaffOrAdmin();
-      allow delete: if isAdmin();
+      allow create, update: if isStaffOrAdmin()
+        && (resource == null || (request.resource.data.patientId == resource.data.patientId
+          && request.resource.data.registrationId == resource.data.registrationId))
+        && validBoard(queueId, getAfter(/databases/$(database)/documents/public_queues/$(queueId)).data,
+          request.resource.data);
+      allow delete: if isAdmin() && !existsAfter(/databases/$(database)/documents/public_queues/$(queueId));
     }
 
-    // PUBLIC_QUEUES: salinan antrean TANPA nama/ID pasien, ditulis oleh server
-    // (Cloud Function mirrorPublicQueue). Dipakai pasien untuk melihat posisi antrean.
     match /public_queues/{queueId} {
       allow read: if signedIn();
-      allow write: if false;
+      allow create, update: if isStaffOrAdmin()
+        && validBoard(queueId, request.resource.data, getAfter(/databases/$(database)/documents/queues/$(queueId)).data);
+      allow delete: if isAdmin() && !existsAfter(/databases/$(database)/documents/queues/$(queueId));
     }
 
     // RATE_LIMITS: hanya server (Admin SDK). Tidak ada match = ditolak untuk semua klien.

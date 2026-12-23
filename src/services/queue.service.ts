@@ -3,6 +3,8 @@ import {
   doc,
   runTransaction,
   serverTimestamp,
+  type DocumentData,
+  type DocumentReference,
   type Transaction,
 } from 'firebase/firestore';
 import { Collections, db, getTodayString } from '@/services/firebase';
@@ -28,6 +30,18 @@ interface ManualVisit {
   complaintNote: string;
 }
 
+// Tulis ulang hanya kolom papan antrean. Jangan salin objek pasien ke public_queues.
+function saveQueue(tx: Transaction, ref: DocumentReference, data: DocumentData, changes?: DocumentData) {
+  if (changes) tx.update(ref, changes);
+  else tx.set(ref, data);
+
+  const { queueNumber, serviceId, visitDate, status, sequenceNumber, queueOrder, callCount } = { ...data, ...changes };
+  tx.set(doc(db, Collections.PUBLIC_QUEUES, ref.id), {
+    queueNumber, serviceId, visitDate, status, sequenceNumber, queueOrder: queueOrder ?? sequenceNumber,
+    callCount: callCount ?? 0,
+  });
+}
+
 async function issueNumber(
   tx: Transaction,
   visit: { registrationId: string; patientId: string; patientName: string; serviceId: string; serviceName: string },
@@ -42,7 +56,7 @@ async function issueNumber(
   const queueNumber = getServiceCode(visit.serviceId) + '-' + String(sequenceNumber).padStart(3, '0');
   const queueRef = doc(collection(db, Collections.QUEUES));
   tx.set(counter, { serviceId: visit.serviceId, date: today, lastNumber: sequenceNumber }, { merge: true });
-  tx.set(queueRef, {
+  saveQueue(tx, queueRef, {
     ...visit, queueNumber, visitDate: today, status: 'WAITING',
     sequenceNumber, queueOrder: sequenceNumber, skipCount: 0, callCount: 0,
     calledAt: null, servedAt: null, completedAt: null, lastSkippedAt: null,
@@ -151,7 +165,7 @@ export class QueueService {
         const previous = (await tx.get(previousRef)).data();
         if (previous?.serviceId === serviceId && previous.visitDate === target.visitDate &&
             (previous.status === 'CALLED' || previous.status === 'SERVING')) {
-          tx.update(previousRef, { status: 'COMPLETED', completedAt: serverTimestamp() });
+          saveQueue(tx, previousRef, previous, { status: 'COMPLETED', completedAt: serverTimestamp() });
           if (previous.registrationId) {
             tx.update(doc(db, Collections.REGISTRATIONS, previous.registrationId), {
               status: 'COMPLETED', updatedAt: serverTimestamp(),
@@ -159,7 +173,7 @@ export class QueueService {
           }
         }
       }
-      tx.update(targetRef, {
+      saveQueue(tx, targetRef, target, {
         status: 'CALLED', calledAt: serverTimestamp(), callCount: (target.callCount ?? 0) + 1,
       });
       tx.set(serviceRef, {
@@ -215,19 +229,19 @@ export class QueueService {
         throw new VisitConflictError();
       }
       if (action === 'recall') {
-        tx.update(queueRef, { status: 'CALLED', calledAt: serverTimestamp(), callCount: (queue.callCount ?? 0) + 1 });
+        saveQueue(tx, queueRef, queue, { status: 'CALLED', calledAt: serverTimestamp(), callCount: (queue.callCount ?? 0) + 1 });
         tx.set(serviceRef, { currentServing: queue.queueNumber, currentServingQueueId: queueId }, { merge: true });
         return;
       }
       if (action === 'skip') {
-        tx.update(queueRef, {
+        saveQueue(tx, queueRef, queue, {
           status: 'WAITING',
           queueOrder: Math.max(nextOrder ?? 0, (queue.queueOrder ?? queue.sequenceNumber) + 1),
           skipCount: (queue.skipCount ?? 0) + 1,
           lastSkippedAt: serverTimestamp(),
         });
       } else {
-        tx.update(queueRef, { status: 'COMPLETED', completedAt: serverTimestamp() });
+        saveQueue(tx, queueRef, queue, { status: 'COMPLETED', completedAt: serverTimestamp() });
         if (queue.registrationId) {
           tx.update(doc(db, Collections.REGISTRATIONS, queue.registrationId), {
             status: 'COMPLETED', updatedAt: serverTimestamp(),
