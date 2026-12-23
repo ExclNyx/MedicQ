@@ -4,25 +4,20 @@ import { VisitConflictError } from '@/services/errorMessages';
 import { registrationRepository } from "@/services/registration.repository";
 import { RegistrationModel } from "@/types";
 
-export interface CreateRegistrationInput {
-  patientId: string;
-  patientName: string;
-  isManual?: boolean;
-}
-
 export class RegistrationService {
-  async createRegistration(input: CreateRegistrationInput): Promise<string> {
+  async createRegistration(patientId: string): Promise<string> {
     const today = getTodayString();
-
-    // Check if patient already has a registration today
-    const existing = await this.getPatientTodayRegistration(input.patientId);
-    if (existing && existing.status !== "CANCELLED") {
-      throw new Error("Pasien sudah terdaftar hari ini");
+    const { patientName, previousVisits } = await registrationRepository.getVisitContext(patientId, today);
+    if (!patientName || previousVisits.some(visit => visit.status !== 'CANCELLED') || getTodayString() !== today) {
+      throw new VisitConflictError();
     }
 
-    const id = await registrationRepository.create({
-      patientId: input.patientId,
-      patientName: input.patientName,
+    // Dua perangkat yang mendaftar bersamaan menargetkan dokumen yang sama.
+    // Aturan pasien menolak penimpaan. Kunjungan batal tetap ada di riwayat.
+    const id = today + '_' + patientId + '_' + previousVisits.length;
+    return registrationRepository.create(id, {
+      patientId,
+      patientName,
       visitDate: today,
       status: "REGISTRATION_PENDING",
       complaints: [],
@@ -31,17 +26,15 @@ export class RegistrationService {
       serviceName: null,
       queueId: null,
       staffId: null,
-      isManual: input.isManual ?? false,
+      isManual: false,
     });
-
-    return id;
   }
 
-  async verifyPatient(registrationId: string, staffId: string): Promise<void> {
+  async verifyPatient(registrationId: string, staffId: string, patientId: string): Promise<void> {
     const ref = doc(db, Collections.REGISTRATIONS, registrationId);
     await runTransaction(db, async tx => {
       const visit = (await tx.get(ref)).data();
-      if (!visit || visit.visitDate !== getTodayString() || visit.queueId ||
+      if (!visit || visit.patientId !== patientId || visit.visitDate !== getTodayString() || visit.queueId ||
           !['REGISTRATION_PENDING', 'VERIFIED'].includes(visit.status)) {
         throw new VisitConflictError();
       }
@@ -51,24 +44,6 @@ export class RegistrationService {
         updatedAt: serverTimestamp(),
       });
       tx.update(ref, { status: 'VERIFIED', staffId, updatedAt: serverTimestamp() });
-    });
-  }
-
-  async getPatientTodayRegistration(
-    patientId: string,
-  ): Promise<RegistrationModel | null> {
-    return new Promise((resolve, reject) => {
-      const unsub = registrationRepository.listenPatientToday(
-        patientId,
-        (reg) => {
-          unsub();
-          resolve(reg);
-        },
-        (error) => {
-          unsub();
-          reject(error);
-        },
-      );
     });
   }
 

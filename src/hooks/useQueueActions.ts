@@ -9,15 +9,8 @@ function notify(title: string, message: string) {
   else Alert.alert(title, message);
 }
 
-/**
- * Aksi petugas pada antrean satu poli: panggil berikutnya, panggil ulang,
- * lewati (no-show), dan selesai. Dipakai dashboard dan halaman modul petugas
- * supaya logikanya hanya ada di satu tempat.
- *
- * @param serviceId      poli yang sedang dipilih
- * @param currentServing pasien yang sedang dipanggil (null/undefined bila belum ada)
- */
-export function useQueueActions(serviceId: string, currentServing?: QueueModel | null) {
+/** Cegah dua aksi berjalan bersamaan selama transaksi antrean berlangsung. */
+export function useQueueActions(serviceId: string, currentServing?: QueueModel, nextQueue?: QueueModel) {
   const busy = useRef(false);
   const run = async (errorTitle: string, action: () => Promise<void>) => {
     if (busy.current) return;
@@ -33,9 +26,8 @@ export function useQueueActions(serviceId: string, currentServing?: QueueModel |
 
   const callNext = () =>
     run('Gagal memanggil', async () => {
-      const next = await queueService.callNext(serviceId);
-      // Push "Giliran Anda" dikirim server (Cloud Function notifyQueueCalled).
-      if (!next) notify('Antrean kosong', 'Tidak ada pasien yang sedang menunggu.');
+      // Panggil hanya nomor yang terlihat saat tombol ditekan.
+      if (nextQueue) await queueService.callQueue(nextQueue.id, serviceId);
     });
 
   const recall = () =>

@@ -22,13 +22,7 @@ interface AuthState {
   cycleThemeMode: () => void;
 }
 
-/**
- * Global State & State Persistence (Sprint 10 — Task 01 & Task 02).
- *
- * - Menyimpan state lintas halaman (user profil & preferensi tema) pada satu sumber kebenaran.
- * - Mempertahankan data non-sensitif di AsyncStorage agar pulih saat aplikasi dibuka kembali (rehydration).
- * - Token autentikasi sensitif tetap dikelola terpisah di SecureStore (services/firebase.ts).
- */
+/** Simpan preferensi tema saja. Identitas dimuat ulang dari sesi Firebase. */
 export const useAuthStore = create<AuthState>()(
   persist(
     (set) => ({

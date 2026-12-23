@@ -10,7 +10,7 @@ import { getNotifications } from '@/services/push.service';
  *   serta mendukung tap notifikasi menuju halaman status antrean.
  * - Di Expo Go Android: tetap aman tanpa crash dan menjalankan getaran HP.
  */
-export type VibrationLevel = 'warning' | 'urgent' | 'called';
+export type VibrationLevel = 'warning' | 'called';
 
 const CHANNEL_ID = 'queue';
 
@@ -83,7 +83,6 @@ export class NotificationService {
   /**
    * Getaran perangkat (Haptics + Vibration API Android):
    * - warning = nomor tepat di depan dipanggil
-   * - urgent  = hampir giliran
    * - called  = nomor pasien sendiri dipanggil
    */
   async vibrate(level: VibrationLevel): Promise<void> {
@@ -95,12 +94,6 @@ export class NotificationService {
         if (Platform.OS === 'android') {
           Vibration.vibrate([0, 250, 120, 250]);
         }
-      } else if (level === 'urgent') {
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-        if (Platform.OS === 'android') {
-          Vibration.vibrate([0, 400, 150, 400]);
-        }
       } else {
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         if (Platform.OS === 'android') {
@@ -110,10 +103,6 @@ export class NotificationService {
     } catch {
       if (__DEV__) console.warn('[MedicQ] Getaran perangkat gagal:');
     }
-  }
-
-  onForegroundMessage(_callback: (message: unknown) => void): () => void {
-    return () => {};
   }
 }
 

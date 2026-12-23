@@ -62,13 +62,8 @@ export function usePatientSubscription(patientId: string) {
   const mine = myQueue?.id === queueId ? myQueue ?? null : null;
   const stats = useMemo(() => {
     const active = serviceQueues.filter(queue => queue.serviceId === serviceId);
-    const position = mine && active.some(queue => queue.id === mine.id)
-      ? queueService.calculatePosition(active, mine.id, mine.sequenceNumber)
-      : null;
-    const aheadQueues = mine ? active.filter(queue =>
-      queue.id !== mine.id &&
-      (queue.queueOrder ?? queue.sequenceNumber) < (mine.queueOrder ?? mine.sequenceNumber)
-    ).slice(0, 3) : [];
+    const position = mine?.status === 'WAITING' ? queueService.getPosition(active, mine.id) : null;
+    const aheadQueues = position === null ? [] : active.slice(0, Math.min(position, 3));
     const currentServing = active.find(queue => queue.status === 'CALLED' || queue.status === 'SERVING') ?? null;
     return { serviceQueues: active, position, aheadQueues, currentServing };
   }, [mine, serviceQueues, serviceId]);

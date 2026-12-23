@@ -91,7 +91,7 @@ export interface UserModel {
   email: string;
   role: UserRole;
   displayName: string;
-  /** Expo Push Token perangkat pasien (Week 11). */
+  /** Expo Push Token perangkat pasien. */
   pushToken?: string;
   createdAt: Date;
 }

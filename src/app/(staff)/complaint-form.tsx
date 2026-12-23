@@ -21,6 +21,7 @@ import { COMPLAINT_OPTIONS } from '@/constants/complaints';
 import { getPoliRecommendation } from '@/services/poli-recommendation';
 import { DEFAULT_SERVICES } from '@/constants/poli-options';
 import { useColors } from '@/hooks/useMedicQTheme';
+import { useQueueStore } from '@/hooks/useQueueStore';
 import { useAuthStore } from '@/hooks/useAuthStore';
 import { queueService } from '@/services/queue.service';
 
@@ -49,12 +50,16 @@ export default function ComplaintFormScreen() {
   };
 
   const handleSubmit = async () => {
+    if (loading) return;
+    if (!regId || typeof regId !== 'string' || !user?.uid) {
+      setError('Buka kembali kunjungan dari daftar pasien terverifikasi.');
+      return;
+    }
     if (!selectedService) {
       setError('Pilih poli tujuan terlebih dahulu.');
       return;
     }
     setError(null);
-    if (!regId || typeof regId !== 'string' || !user?.uid) return;
 
     const svc = DEFAULT_SERVICES.find((s) => s.id === selectedService);
     if (!svc) return;
@@ -70,13 +75,14 @@ export default function ComplaintFormScreen() {
         serviceName: svc.name,
       });
 
-      if (Platform.OS === 'web') return router.navigate('/(staff)/dashboard');
+      useQueueStore.getState().setSelectedServiceId(svc.id);
+      if (Platform.OS === 'web') return router.dismissTo('/(staff)/dashboard');
       Alert.alert(
         'Nomor Antrean Dibuat',
         `Pasien masuk ke ${queue.serviceName}.\n\nNomor Antrean: ${queue.queueNumber}`,
-        [{ text: 'Ke Dashboard', onPress: () => router.navigate('/(staff)/dashboard') }],
+        [{ text: 'Ke dasbor', onPress: () => router.dismissTo('/(staff)/dashboard') }],
       );
-    } catch (e: any) {
+    } catch (e) {
       setError(getFirebaseErrorMessage(e));
     } finally {
       setLoading(false);

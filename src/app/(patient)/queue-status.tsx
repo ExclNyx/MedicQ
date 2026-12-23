@@ -33,7 +33,7 @@ export default function QueueStatusScreen() {
         {error ? <Text style={[styles.errorMessage, { color: c.onSurfaceVariant }]}>{error}</Text> : null}
         {error ? <OutlineButton label="Coba lagi" onPress={retry} /> : null}
         <TouchableOpacity onPress={() => router.replace('/(auth)/patient-access')} style={styles.backButton}>
-          <Text style={[styles.backButtonText, { color: c.primary }]}>Kembali ke akses pasien</Text>
+          <Text style={[styles.backButtonText, { color: c.primary }]}>Kembali ke kunjungan saya</Text>
         </TouchableOpacity>
       </View>
     );
@@ -106,41 +106,13 @@ export default function QueueStatusScreen() {
                   {myQueue.serviceName}
                 </Text>
               </View>
-              <View
-                style={[styles.statSep, { backgroundColor: c.outlineVariant }]}
-              />
-              <View style={styles.statItem}>
-                <Text style={[styles.statLabel, { color: c.onSurfaceVariant }]}>
-                  Estimasi
-                </Text>
-                <Text style={[styles.statValue, { color: c.onSurface }]}>
-                  {position ? `~${position * 10}` : '-'}
-                </Text>
-                <Text style={[styles.statUnit, { color: c.onSurfaceVariant }]}>
-                  menit
-                </Text>
-              </View>
             </View>
-          </View>
-
-          {/* Tips singkat */}
-          <View
-            style={[
-              styles.tipCard,
-              { backgroundColor: c.surfaceSoft, borderLeftColor: c.primary },
-            ]}
-          >
-            <Ionicons name="ear-outline" size={18} color={c.primary} />
-            <Text style={[styles.tipText, { color: c.onSurfaceVariant }]}>
-              Dengarkan panggilan nomor Anda. Saat nomor sebelumnya dipanggil,
-              bersiaplah di dekat loket.
-            </Text>
           </View>
 
           {/* Daftar antrean */}
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: c.onSurface }]}>
-              Daftar Antrean
+              {serviceQueues.length > 10 ? '10 nomor terdepan' : 'Antrean aktif'}
             </Text>
             <Text style={[styles.sectionSub, { color: c.onSurfaceVariant }]}>
               {myQueue.serviceName}
@@ -153,6 +125,12 @@ export default function QueueStatusScreen() {
               { backgroundColor: c.surface, borderColor: c.cardBorder },
             ]}
           >
+            {!waitingList.length && (
+              <Text style={[styles.emptyMessage, { color: c.onSurfaceVariant, padding: 16, marginTop: 0 }]}>
+                {error ? 'Antrean belum dapat dimuat.' :
+                  myQueue.status === 'COMPLETED' ? 'Tidak ada antrean aktif.' : 'Menunggu pembaruan antrean…'}
+              </Text>
+            )}
             {waitingList.map((q, index) => {
               const isMe = q.id === myQueue.id;
               const isLast = index === waitingList.length - 1;
@@ -308,15 +286,6 @@ const styles = StyleSheet.create({
     alignSelf: "stretch",
   },
 
-  tipCard: {
-    flexDirection: "row",
-    gap: 10,
-    alignItems: "flex-start",
-    borderRadius: 16,
-    borderLeftWidth: 4,
-    padding: 16,
-  },
-  tipText: { flex: 1, flexShrink: 1, fontSize: 13, lineHeight: 19 },
 
   sectionHeader: { marginTop: 4, marginLeft: 4 },
   sectionTitle: { fontSize: 16, fontWeight: "700", lineHeight: 22 },

@@ -38,7 +38,7 @@ export class QueueRepository {
     const docRef = doc(db, Collections.QUEUES, id);
     const snap = await getDoc(docRef);
     if (!snap.exists()) return null;
-    return { id: snap.id, ...fromFirestore(snap.data()) } as unknown as QueueModel;
+    return { ...fromFirestore(snap.data()), id: snap.id } as unknown as QueueModel;
   }
 
   /**
@@ -56,29 +56,9 @@ export class QueueRepository {
 
     const snap = await getDocs(q);
     const items = snap.docs
-      .map((d) => ({ id: d.id, ...fromFirestore(d.data()) } as unknown as QueueModel))
+      .map((d) => ({ ...fromFirestore(d.data()), id: d.id } as unknown as QueueModel))
       .filter((queue) => (queue.status === 'WAITING' || queue.status === 'CALLED' || queue.status === 'SERVING'));
     return sortWaitingOrder(items);
-  }
-
-  listenByService(
-    serviceId: string,
-    callback: (queues: QueueModel[]) => void,
-    onError?: ListenerErrorHandler,
-  ): () => void {
-    const today = getTodayString();
-    const q = query(
-      collection(db, Collections.QUEUES),
-      where('serviceId', '==', serviceId),
-      where('visitDate', '==', today),
-    );
-
-    return onSnapshot(q, (snap) => {
-      const items = snap.docs
-        .map((d) => ({ id: d.id, ...fromFirestore(d.data()) } as unknown as QueueModel))
-        .filter((queue) => (queue.status === 'WAITING' || queue.status === 'CALLED' || queue.status === 'SERVING'));
-      callback(sortWaitingOrder(items));
-    }, reportListenerError('antrean poli', onError));
   }
 
   /**
@@ -122,13 +102,8 @@ export class QueueRepository {
         callback(null);
         return;
       }
-      callback({ id: docSnap.id, ...fromFirestore(docSnap.data()) } as unknown as QueueModel);
+      callback({ ...fromFirestore(docSnap.data()), id: docSnap.id } as unknown as QueueModel);
     }, reportListenerError('detail antrean', onError));
-  }
-
-  async getNextWaiting(serviceId: string): Promise<QueueModel | null> {
-    const active = await this.listActiveByServiceToday(serviceId);
-    return active.find((queue) => queue.status === 'WAITING') ?? null;
   }
 
   listenAllByServiceToday(
@@ -145,7 +120,7 @@ export class QueueRepository {
 
     return onSnapshot(q, (snap) => {
       const items = snap.docs
-        .map((d) => ({ id: d.id, ...fromFirestore(d.data()) } as unknown as QueueModel));
+        .map((d) => ({ ...fromFirestore(d.data()), id: d.id } as unknown as QueueModel));
       callback(sortWaitingOrder(items));
     }, reportListenerError('semua antrean poli', onError));
   }

@@ -2,7 +2,6 @@ import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NetworkStatusBanner } from '@/components/ui/NetworkStatusBanner';
-import { useAppLifecycle } from '@/hooks/useAppLifecycle';
 import { useAuth } from '@/hooks/useAuth';
 import { useAuthStore } from '@/hooks/useAuthStore';
 import { ThemeProvider, useColors } from '@/hooks/useMedicQTheme';
@@ -30,20 +29,6 @@ function RootNavigator() {
 
   // Deep link navigasi ketika pengguna mengetuk push notification
   usePushNavigation();
-
-  // Pantau perubahan lifecycle aplikasi (active / inactive / background) secara global
-  useAppLifecycle({
-    onForeground: () => {
-      if (__DEV__) {
-        console.log('[MedicQ] AppState -> active (foreground)');
-      }
-    },
-    onBackground: () => {
-      if (__DEV__) {
-        console.log('[MedicQ] AppState -> background');
-      }
-    },
-  });
 
   // Rehydration Guard: tunggu AsyncStorage memulihkan state tersimpan sebelum render layar
   if (!hasHydrated) {

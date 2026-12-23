@@ -8,36 +8,20 @@ export function NetworkStatusBanner() {
   const c = useColors();
   const network = Network.useNetworkState();
 
-  const hasStatus =
-    typeof network.isConnected === "boolean" ||
-    typeof network.isInternetReachable === "boolean";
-
-  if (!hasStatus) {
-    return null;
-  }
-
-  const isOffline =
-    network.isConnected === false || network.isInternetReachable === false;
-
-  const color = isOffline ? c.error : c.success;
-  const backgroundColor = isOffline ? c.errorContainer : c.successBg;
+  if (network.isConnected !== false && network.isInternetReachable !== false) return null;
 
   return (
     <View
-      style={[styles.banner, { backgroundColor }]}
+      style={[styles.banner, { backgroundColor: c.errorContainer }]}
       accessibilityLiveRegion="polite"
     >
       <Ionicons
-        name={isOffline ? "cloud-offline-outline" : "wifi-outline"}
+        name="cloud-offline-outline"
         size={17}
-        color={color}
+        color={c.error}
       />
 
-      <Text style={[styles.text, { color }]}>
-        {isOffline
-          ? "Offline — Periksa koneksi internet"
-          : "Online — Koneksi tersedia"}
-      </Text>
+      <Text style={[styles.text, { color: c.error }]}>Koneksi terputus. Data mungkin belum diperbarui.</Text>
     </View>
   );
 }
@@ -53,6 +37,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   text: {
+    flexShrink: 1,
     fontSize: 12,
     fontWeight: "700",
   },

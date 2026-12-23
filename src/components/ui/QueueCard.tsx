@@ -13,7 +13,7 @@ interface Props {
 
 export function QueueCard({ queue, position, currentServing, aheadQueues = [] }: Props) {
   const c = useColors();
-  const isCalled = queue.status === 'CALLED';
+  const isCalled = queue.status === 'CALLED' || queue.status === 'SERVING';
   const isCompleted = queue.status === 'COMPLETED';
   const isUrgent = position !== null && position <= 2 && queue.status === 'WAITING';
   const hasBeenSkipped = (queue.skipCount ?? 0) > 0 && queue.status === 'WAITING';
@@ -101,7 +101,7 @@ export function QueueCard({ queue, position, currentServing, aheadQueues = [] }:
       {hasBeenSkipped ? (
         <View style={[styles.skipBanner, { backgroundColor: c.warningBg, borderColor: c.warning }]} accessibilityRole="alert">
           <Ionicons name="time-outline" size={17} color={c.warning} />
-          <Text style={[styles.skipText, { color: c.onSurface }]}>Nomor Anda sempat dilewati karena belum merespons. Nomor tetap sama dan sekarang kembali ke belakang antrean; Anda tidak perlu mengambil nomor baru.</Text>
+          <Text style={[styles.skipText, { color: c.onSurface }]}>Nomor Anda tetap berlaku setelah dilewati. Tunggu panggilan berikutnya.</Text>
         </View>
       ) : null}
 

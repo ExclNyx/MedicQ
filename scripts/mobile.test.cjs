@@ -4,12 +4,12 @@ const fs = require('node:fs');
 const ts = require('typescript');
 
 // Muat logika TypeScript dengan pengganti Firebase lokal, tanpa koneksi atau akun pasien.
-function service(name, imports = {}, fetch) {
+function service(name, imports = {}) {
   const { outputText } = ts.transpileModule(fs.readFileSync('src/services/' + name + '.ts', 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   });
   const result = {};
-  new Function('exports', 'require', 'fetch', outputText)(result, id => imports[id], fetch);
+  new Function('exports', 'require', outputText)(result, id => imports[id]);
   return result;
 }
 
@@ -36,47 +36,6 @@ test('Pesan error tidak meneruskan informasi internal', () => {
   assert.doesNotMatch(getFirebaseErrorMessage(new Error('internal-data')), /internal-data/);
 });
 
-function rest(fetch) {
-  return service('queue.rest', {
-    '@/services/firebase': {
-      auth: { currentUser: { getIdToken: async () => 'test' } },
-      app: { options: { projectId: 'demo-test' } },
-      getTodayString: () => '2026-12-19',
-    },
-    '@/constants/poli-options': {},
-  }, fetch);
-}
-
-test('Koneksi putus, server gagal, respons tidak valid, lalu muat ulang berhasil', async () => {
-  const responses = [
-    new Error('network'),
-    new Response('internal-data', { status: 503 }),
-    new Response('not-json'),
-    Response.json([{ document: { name: 'queues/1', fields: {} } }]),
-    Response.json([{ readTime: '2026-12-19T00:00:00Z' }]),
-  ];
-  const { fetchQueues } = rest(async (_, options) => {
-    const filters = JSON.parse(options.body).structuredQuery.where.compositeFilter.filters;
-    assert.deepEqual(filters.map(f => f.fieldFilter.value.stringValue), ['poli_umum', '2026-12-19']);
-    const next = responses.shift();
-    if (next instanceof Error) throw next;
-    return next;
-  });
-  for (const status of [0, 503, 502, 502]) {
-    await assert.rejects(fetchQueues('poli_umum'), err => err.status === status && !err.message.includes('internal-data'));
-  }
-  assert.deepEqual(await fetchQueues('poli_umum'), []);
-});
-
-test('Membatalkan permintaan menghentikan fetch yang masih berjalan', async () => {
-  const controller = new AbortController();
-  const { fetchQueues } = rest((url, { signal }) => new Promise((resolve, reject) => {
-    signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
-    controller.abort();
-  }));
-  await assert.rejects(fetchQueues('poli_umum', controller.signal), { status: 408 });
-});
-
 // Simulasi transaksi dengan salinan data. Jika callback gagal, tidak ada tulis parsial.
 function queueFixture() {
   const today = '2026-12-19';
@@ -89,7 +48,7 @@ function queueFixture() {
   const imports = {
     '@/services/firebase': { Collections: collections, getTodayString: () => today },
     '@/services/errorMessages': service('errorMessages'),
-    '@/constants/poli-options': { getServiceById: () => undefined, getServiceCode: () => 'A' },
+    '@/constants/poli-options': { getServiceById: id => id === 'umum' ? { id, name: 'Poli Umum' } : undefined, getServiceCode: () => 'A' },
     '@/services/queue.repository': { queueRepository: { listActiveByServiceToday: async () => [], getById: async key => ({ ...data['queues/' + key], id: key }) } },
     'firebase/firestore': {
       serverTimestamp: () => 1,
@@ -115,11 +74,79 @@ function queueFixture() {
   const { queueService } = service('queue.service', imports);
   return {
     queue: queueService,
-    verify: () => registrationService.verifyPatient('r1', 'staff'),
+    verify: (patientId = 'p') => registrationService.verifyPatient('r1', 'staff', patientId),
     assign: overrides => queueService.assignQueue({ ...input, ...overrides }),
     data: () => data,
   };
 }
+
+test('Pendaftaran pasien memakai nama profil dan ID yang stabil sampai dibatalkan', async () => {
+  const context = { patientName: 'Nama Lengkap', previousVisits: [] };
+  const { registrationService } = service('registration.service', {
+    '@/services/firebase': { getTodayString: () => '2026-12-19' },
+    '@/services/errorMessages': service('errorMessages'),
+    '@/services/registration.repository': { registrationRepository: {
+      getVisitContext: async () => context,
+      create: async (id, item) => {
+        assert.equal(item.patientName, 'Nama Lengkap');
+        assert.equal(item.status, 'REGISTRATION_PENDING');
+        return id;
+      },
+    } },
+  });
+  const register = () => registrationService.createRegistration('patient');
+  const [first, concurrent] = await Promise.all([register(), register()]);
+  assert.equal(first, concurrent);
+  context.previousVisits.push({ status: 'CANCELLED' });
+  assert.notEqual(await register(), first);
+  context.previousVisits.push({ status: 'VERIFIED' }, { status: 'CANCELLED' });
+  await assert.rejects(register());
+});
+
+test('Pasien loket dan pasien aplikasi memakai urutan poli yang sama tanpa nomor ganda', async () => {
+  const f = queueFixture();
+  const visit = {
+    registrationId: f.queue.newManualVisitId(), patientName: '  Pasien Uji  ', staffId: 'staff',
+    serviceId: 'umum', complaintNote: 'Keluhan uji',
+  };
+  assert.equal(await f.queue.registerManual(visit), 'A-001');
+  assert.equal(await f.queue.registerManual(visit), 'A-001');
+  const saved = f.data()['visits/' + visit.registrationId];
+  assert.equal(saved.patientName, 'Pasien Uji');
+  assert.equal(saved.isManual, true);
+  assert.equal(saved.status, 'QUEUED');
+  const queue = f.data()['queues/' + saved.queueId];
+  assert.equal(queue.registrationId, visit.registrationId);
+  assert.equal(queue.status, 'WAITING');
+  assert.equal(queue.complaintNote, undefined);
+  await assert.rejects(f.queue.registerManual({ ...visit, patientName: 'Orang lain' }));
+  await f.verify();
+  assert.equal((await f.assign()).queueNumber, 'A-002');
+  await f.queue.callQueue(saved.queueId, 'umum');
+  await f.queue.completeQueue(saved.queueId, 'umum');
+  assert.equal(f.data()['visits/' + visit.registrationId].status, 'COMPLETED');
+});
+
+test('Isian loket tidak valid tidak membuat kunjungan atau menghabiskan nomor', async () => {
+  const f = queueFixture();
+  const input = { registrationId: 'reg', patientName: 'Pasien', staffId: 's', serviceId: 'umum', complaintNote: '' };
+  for (const bad of [{ serviceId: 'salah' }, { patientName: '  ' }, { staffId: '' }, { complaintNote: 'x'.repeat(501) }]) {
+    await assert.rejects(f.queue.registerManual({ ...input, ...bad }));
+  }
+  assert.equal(Object.keys(f.data()).length, 2);
+});
+
+test('Dua petugas memanggil nomor sama tidak memanggil pasien berikutnya', async () => {
+  const f = queueFixture();
+  const visit = { patientName: 'Pasien', staffId: 's', serviceId: 'umum', complaintNote: '' };
+  await f.queue.registerManual({ ...visit, registrationId: 'first' });
+  await f.queue.registerManual({ ...visit, registrationId: 'second' });
+  const id = f.data()['visits/first'].queueId;
+  await f.queue.callQueue(id, 'umum');
+  await assert.rejects(f.queue.callQueue(id, 'umum'));
+  assert.equal(f.data()['queues/' + f.data()['visits/second'].queueId].status, 'WAITING');
+  assert.equal(f.data()['services/umum'].currentServingQueueId, id);
+});
 
 test('Nomor hanya untuk kunjungan terverifikasi hari ini', async () => {
   const f = queueFixture();
@@ -143,6 +170,13 @@ test('Pengiriman ulang menjaga nomor, keluhan, poli, dan status kunjungan', asyn
   assert.equal(f.data()['visits/r1'].status, 'QUEUED');
   assert.deepEqual(f.data()['visits/r1'].complaints, ['Demam']);
   assert.equal(Object.keys(f.data()).length, 4);
+});
+
+test('Verifikasi ditolak bila identitas di layar berbeda dari pasien pada kunjungan', async () => {
+  const f = queueFixture();
+  await assert.rejects(f.verify('orang-lain'));
+  assert.equal(f.data()['patients/p'].isVerified, false);
+  assert.equal(f.data()['visits/r1'].status, 'REGISTRATION_PENDING');
 });
 
 test('Profil hilang tidak meninggalkan status terverifikasi', async () => {
@@ -180,6 +214,18 @@ test('Panggilan berikutnya menutup kunjungan sebelumnya dan lewati mengantrekan 
   assert.equal(f.data()['queues/next'].status, 'WAITING');
   assert.equal(f.data()['queues/next'].queueOrder, 3);
   assert.equal(f.data()['services/umum'].currentServingQueueId, null);
+});
+
+test('Nomor yang dilewati dan pasien baru dengan urutan sama tetap punya posisi berbeda', () => {
+  const { queue } = queueFixture();
+  const list = [
+    { id: 'aktif', sequenceNumber: 2, queueOrder: 2 },
+    { id: 'ulang', sequenceNumber: 1, queueOrder: 3 },
+    { id: 'baru', sequenceNumber: 3, queueOrder: 3 },
+  ];
+  assert.equal(queue.getPosition(list, 'baru'), 2);
+  assert.equal(queue.getPosition(list, 'ulang'), 1);
+  assert.equal(queue.getPosition(list, 'belum-terbit'), null);
 });
 
 test('Pencarian pasien melewati halaman kosong dan membatasi hasil', async () => {

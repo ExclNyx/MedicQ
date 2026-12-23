@@ -14,10 +14,6 @@ export const CLINIC = {
   radius: num(process.env.EXPO_PUBLIC_CLINIC_RADIUS, 8500), // meter
 };
 
-/** Margin keluar area (m). Mencegah notifikasi berkedip di tepi radius. */
-export const GEOFENCE_EXIT_MARGIN = 30;
-
-/** EXPO_PUBLIC_GEOFENCE_ENFORCED=false → tombol daftar tidak dikunci (emulator/demo). */
 export const GEOFENCE_ENFORCED =
   (process.env.EXPO_PUBLIC_GEOFENCE_ENFORCED ?? "true").trim().toLowerCase() !==
   "false";

@@ -62,7 +62,7 @@ export class AuthService {
     if (!profile) {
       await signOut(auth);
       throw new Error(
-        'Profil pengguna di Firestore belum tersedia atau nilai role tidak valid. Pastikan users/{UID} memakai UID Authentication yang sama dan role bernilai patient, staff, atau admin.',
+        'Profil akun belum tersedia. Hubungi petugas.',
       );
     }
 

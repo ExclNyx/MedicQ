@@ -1,4 +1,4 @@
-import { Redirect, Stack } from 'expo-router';
+import { Redirect, Stack, useSegments } from 'expo-router';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { OutlineButton } from '@/components/ui/OutlineButton';
 import { useAuthStore } from '@/hooks/useAuthStore';
@@ -17,10 +17,12 @@ export default function PatientLayout() {
 
 function PatientStack({ uid }: { uid: string }) {
   const c = useColors();
+  const segments = useSegments();
+  const viewingHistory = segments[segments.length - 1] === 'history';
   const queue = usePatientSubscription(uid);
   usePatientAlerts(queue.myQueue, queue.position, queue.aheadQueues);
 
-  if (queue.registrationError) {
+  if (!viewingHistory && queue.registrationError) {
     return (
       <View style={styles.center}>
         <Text accessibilityRole="alert" style={{ color: c.onSurface }}>{queue.registrationError}</Text>
@@ -28,8 +30,8 @@ function PatientStack({ uid }: { uid: string }) {
       </View>
     );
   }
-  if (queue.myRegistration === undefined) return <ActivityIndicator style={styles.center} color={c.primary} />;
-  if (!queue.hasAccess) return <Redirect href="/(auth)/patient-access" />;
+  if (!viewingHistory && queue.myRegistration === undefined) return <ActivityIndicator style={styles.center} color={c.primary} />;
+  if (!viewingHistory && !queue.hasAccess) return <Redirect href="/(auth)/patient-access" />;
 
   return (
     <PatientQueueContext.Provider value={queue}>

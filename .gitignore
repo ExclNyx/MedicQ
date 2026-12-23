@@ -107,5 +107,5 @@ coverage/
 # Ignore Claude configuration
 /.claude/
 
-# Video demo lokal, dikecualikan dari unggahan EAS
+# Media lokal tidak disertakan dalam aplikasi
 /media/

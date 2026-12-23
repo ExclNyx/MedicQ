@@ -1,6 +1,5 @@
 import {
   collection,
-  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -28,7 +27,7 @@ export class PatientRepository {
     const docRef = doc(db, Collections.PATIENTS, id);
     const snap = await getDoc(docRef);
     if (!snap.exists()) return null;
-    return { id: snap.id, ...fromFirestore(snap.data()) } as unknown as PatientModel;
+    return { ...fromFirestore(snap.data()), id: snap.id } as unknown as PatientModel;
   }
 
   async upsert(
@@ -72,7 +71,7 @@ export class PatientRepository {
     const snap = await getDocs(q);
     if (snap.empty) return null;
     const docSnap = snap.docs[0];
-    return { id: docSnap.id, ...fromFirestore(docSnap.data()) } as unknown as PatientModel;
+    return { ...fromFirestore(docSnap.data()), id: docSnap.id } as unknown as PatientModel;
   }
 
   async search(term: string): Promise<PatientModel[]> {
@@ -94,7 +93,7 @@ export class PatientRepository {
       const exact = await getDocs(query(patients, where('medicalRecordNumber', '==', normalized.toUpperCase()), limit(1)));
       if (!exact.empty) {
         const match = exact.docs[0];
-        return [{ id: match.id, ...fromFirestore(match.data()) } as unknown as PatientModel];
+        return [{ ...fromFirestore(match.data()), id: match.id } as unknown as PatientModel];
       }
     }
     // Nama dan nomor parsial tetap dapat dicari pada data lama tanpa indeks teks.
@@ -112,7 +111,7 @@ export class PatientRepository {
         if ([raw.fullName, raw.medicalRecordNumber, raw.nik].some(
           field => typeof field === 'string' && field.toLowerCase().includes(normalized),
         )) {
-          results.push({ id: item.id, ...fromFirestore(raw) } as unknown as PatientModel);
+          results.push({ ...fromFirestore(raw), id: item.id } as unknown as PatientModel);
           if (results.length === 30) break;
         }
       }
@@ -120,10 +119,6 @@ export class PatientRepository {
       cursor = page.docs[page.size - 1];
     }
     return results;
-  }
-
-  async delete(id: string): Promise<void> {
-    await deleteDoc(doc(db, Collections.PATIENTS, id));
   }
 }
 

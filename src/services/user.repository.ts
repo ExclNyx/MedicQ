@@ -1,6 +1,6 @@
 import { doc, getDoc, setDoc, updateDoc, onSnapshot, serverTimestamp } from 'firebase/firestore';
 import { db, Collections, fromFirestore } from '@/services/firebase';
-import { isUserRole, type UserModel, type UserRole } from '@/types';
+import { isUserRole, type UserModel } from '@/types';
 
 function mapUser(uid: string, raw: Record<string, unknown>): UserModel | null {
   const data = fromFirestore(raw) as Record<string, unknown>;
@@ -21,10 +21,6 @@ export class UserRepository {
       ...data,
       createdAt: serverTimestamp(),
     });
-  }
-
-  async updateRole(uid: string, role: UserRole): Promise<void> {
-    await updateDoc(doc(db, Collections.USERS, uid), { role });
   }
 
   async updateDisplayName(uid: string, displayName: string): Promise<void> {

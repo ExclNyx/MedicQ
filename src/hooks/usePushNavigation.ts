@@ -10,7 +10,7 @@ const ROUTES: Record<string, string> = {
 };
 
 /**
- * Task 03: tangani tap pada notifikasi. Baca payload `data.screen`, lalu buka halamannya.
+ * Tangani tap pada notifikasi. Baca payload `data.screen`, lalu buka halamannya.
  * Mencakup aplikasi di foreground/background (listener) dan terminated (last response).
  * Route (patient) tetap dijaga layout-nya, jadi pengguna tanpa antrean diarahkan balik.
  */

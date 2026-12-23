@@ -3,6 +3,7 @@ import {
   doc,
   runTransaction,
   serverTimestamp,
+  type Transaction,
 } from 'firebase/firestore';
 import { Collections, db, getTodayString } from '@/services/firebase';
 import { getServiceById, getServiceCode } from '@/constants/poli-options';
@@ -19,13 +20,82 @@ export interface AssignQueueInput {
   serviceName: string;
 }
 
+interface ManualVisit {
+  registrationId: string;
+  staffId: string;
+  patientName: string;
+  serviceId: string;
+  complaintNote: string;
+}
+
+async function issueNumber(
+  tx: Transaction,
+  visit: { registrationId: string; patientId: string; patientName: string; serviceId: string; serviceName: string },
+  today: string,
+) {
+  const counter = doc(db, Collections.QUEUE_COUNTERS, visit.serviceId + '_' + today);
+  const last = (await tx.get(counter)).data()?.lastNumber ?? 0;
+  if (!Number.isSafeInteger(last) || last < 0 || last >= Number.MAX_SAFE_INTEGER) {
+    throw new VisitConflictError();
+  }
+  const sequenceNumber = last + 1;
+  const queueNumber = getServiceCode(visit.serviceId) + '-' + String(sequenceNumber).padStart(3, '0');
+  const queueRef = doc(collection(db, Collections.QUEUES));
+  tx.set(counter, { serviceId: visit.serviceId, date: today, lastNumber: sequenceNumber }, { merge: true });
+  tx.set(queueRef, {
+    ...visit, queueNumber, visitDate: today, status: 'WAITING',
+    sequenceNumber, queueOrder: sequenceNumber, skipCount: 0, callCount: 0,
+    calledAt: null, servedAt: null, completedAt: null, lastSkippedAt: null,
+    createdAt: serverTimestamp(),
+  });
+  return { queueId: queueRef.id, queueNumber };
+}
+
 export class QueueService {
+  newManualVisitId() {
+    return doc(collection(db, Collections.REGISTRATIONS)).id;
+  }
+
+  async registerManual(input: ManualVisit): Promise<string> {
+    const today = getTodayString();
+    const service = getServiceById(input.serviceId);
+    const name = input.patientName.trim();
+    const complaintNote = input.complaintNote.trim();
+    if (!service || !input.staffId || !name || name.length > 160 || complaintNote.length > 500) {
+      throw new VisitConflictError();
+    }
+    const ref = doc(db, Collections.REGISTRATIONS, input.registrationId);
+    return runTransaction(db, async tx => {
+      // Satu ID per formulir. Pengiriman ulang tidak boleh mengambil nomor kedua.
+      const existing = (await tx.get(ref)).data();
+      if (existing) {
+        if (!existing.isManual || existing.staffId !== input.staffId || existing.visitDate !== today ||
+            existing.patientName !== name || existing.serviceId !== service.id ||
+            existing.complaintNote !== complaintNote || !existing.queueId || existing.status !== 'QUEUED') {
+          throw new VisitConflictError();
+        }
+        const queue = (await tx.get(doc(db, Collections.QUEUES, existing.queueId))).data();
+        if (!queue?.queueNumber || queue.registrationId !== input.registrationId) throw new VisitConflictError();
+        return queue.queueNumber;
+      }
+
+      const visit = {
+        patientId: 'manual_' + input.registrationId, patientName: name,
+        serviceId: service.id, serviceName: service.name,
+      };
+      const ticket = await issueNumber(tx, { ...visit, registrationId: input.registrationId }, today);
+      tx.set(ref, {
+        ...visit, visitDate: today, status: 'QUEUED', isManual: true,
+        staffId: input.staffId, complaints: [], complaintNote, queueId: ticket.queueId,
+        createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+      return ticket.queueNumber;
+    });
+  }
+
   async assignQueue(input: AssignQueueInput): Promise<QueueModel> {
     const today = getTodayString();
-    const code = getServiceCode(input.serviceId);
-    const queueRef = doc(collection(db, Collections.QUEUES));
     const regRef = doc(db, Collections.REGISTRATIONS, input.registrationId);
-    const counter = doc(db, Collections.QUEUE_COUNTERS, input.serviceId + '_' + today);
 
     // Firestore mengulang transaksi bila petugas lain mengubah kunjungan atau nomor.
     const queueId = await runTransaction(db, async tx => {
@@ -36,33 +106,16 @@ export class QueueService {
       }
       if (registration.status !== 'VERIFIED' || registration.queueId) throw new VisitConflictError();
 
-      const lastNumber = (await tx.get(counter)).data()?.lastNumber ?? 0;
-      if (!Number.isSafeInteger(lastNumber) || lastNumber < 0) throw new Error('Nomor terakhir tidak valid.');
-      const sequenceNumber = lastNumber + 1;
-      const queueNumber = code + '-' + String(sequenceNumber).padStart(3, '0');
-      tx.set(counter, { serviceId: input.serviceId, date: today, lastNumber: sequenceNumber }, { merge: true });
-      tx.set(queueRef, {
-        queueNumber,
+      const ticket = await issueNumber(tx, {
+        registrationId: input.registrationId,
         patientId: registration.patientId,
         patientName: registration.patientName,
         serviceId: input.serviceId,
         serviceName: input.serviceName,
-        registrationId: input.registrationId,
-        visitDate: today,
-        status: 'WAITING',
-        sequenceNumber,
-        queueOrder: sequenceNumber,
-        skipCount: 0,
-        callCount: 0,
-        calledAt: null,
-        servedAt: null,
-        completedAt: null,
-        lastSkippedAt: null,
-        createdAt: serverTimestamp(),
-      });
+      }, today);
       tx.update(regRef, {
         status: 'QUEUED',
-        queueId: queueRef.id,
+        queueId: ticket.queueId,
         staffId: input.staffId,
         complaints: input.complaints,
         complaintNote: input.complaintNote,
@@ -70,7 +123,7 @@ export class QueueService {
         serviceName: input.serviceName,
         updatedAt: serverTimestamp(),
       });
-      return queueRef.id;
+      return ticket.queueId;
     });
     const queue = await queueRepository.getById(queueId);
     if (!queue) throw new VisitConflictError();
@@ -119,12 +172,6 @@ export class QueueService {
       }, { merge: true });
     });
     return (await queueRepository.getById(queueId))!;
-  }
-
-  async callNext(serviceId: string): Promise<QueueModel | null> {
-    const next = await queueRepository.getNextWaiting(serviceId);
-    if (!next) return null;
-    return this.callQueue(next.id, serviceId);
   }
 
   /**
@@ -191,16 +238,11 @@ export class QueueService {
     });
   }
 
-  calculatePosition(queues: QueueModel[], myQueueId: string, mySequenceNumber: number): number {
-    const mine = queues.find((q) => q.id === myQueueId);
-    if (!mine) return 0;
-
-    const mineOrder = mine.queueOrder ?? mySequenceNumber;
-    return queues.filter((q) => {
-      const order = q.queueOrder ?? q.sequenceNumber;
-      return q.id !== myQueueId && order < mineOrder &&
-        (q.status === 'WAITING' || q.status === 'CALLED' || q.status === 'SERVING');
-    }).length;
+  // Daftar publik sudah diurutkan berdasarkan queueOrder, lalu sequenceNumber.
+  // Saat nomor yang dilewati dan nomor baru punya urutan sama, indeks tetap unik.
+  getPosition(orderedQueues: QueueModel[], id: string): number | null {
+    const index = orderedQueues.findIndex(queue => queue.id === id);
+    return index < 0 ? null : index;
   }
 }
 

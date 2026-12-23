@@ -1,3 +1,4 @@
+import { isKtpScanEnabled } from "@/services/ktp-ocr-config";
 import { AuthScreen } from "@/components/ui/AuthScreen";
 import { DatePickerField } from "@/components/ui/DatePickerField";
 import { FormField } from "@/components/ui/FormField";
@@ -263,8 +264,7 @@ export default function CompleteProfileScreen() {
       step={{ current: 2, total: 2 }}
       error={formError}
     >
-      {/* Scan KTP — isi otomatis, pendaftar koreksi bila ada yang salah */}
-      <View
+      {isKtpScanEnabled() && <View
         style={[
           styles.scanCard,
           {
@@ -353,7 +353,7 @@ export default function CompleteProfileScreen() {
             Pilih dari galeri
           </Text>
         </TouchableOpacity>
-      </View>
+      </View>}
 
       <FormField
         ref={nikRef}

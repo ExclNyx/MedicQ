@@ -1,6 +1,6 @@
 import { getFirebaseErrorMessage } from '@/services/errorMessages';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -14,7 +14,6 @@ import {
 } from 'react-native';
 
 import { OutlineButton } from '@/components/ui/OutlineButton';
-import { PrimaryButton } from '@/components/ui/PrimaryButton';
 import { RegistrationItem } from '@/components/staff/RegistrationItem';
 import { QueueListItem } from '@/components/staff/QueueListItem';
 import { StaffHeader } from '@/components/ui/StaffHeader';
@@ -23,66 +22,16 @@ import type { PatientModel, QueueModel, RegistrationModel } from '@/types';
 import { useColors } from '@/hooks/useMedicQTheme';
 import { useAuthStore } from '@/hooks/useAuthStore';
 import { useQueueStore } from '@/hooks/useQueueStore';
-import { useQueueActions } from '@/hooks/useQueueActions';
 import { useStaffQueue } from '@/hooks/useStaffQueue';
 import { patientService } from '@/services/patient.service';
 
-const MODULES: Record<
-  string,
-  { title: string; description: string; icon: keyof typeof Ionicons.glyphMap }
-> = {
-  pendaftaran: {
-    title: 'Pendaftaran',
-    description: 'Pasien yang mendaftar melalui aplikasi akan muncul di sini secara real-time.',
-    icon: 'document-text-outline',
-  },
-
-  'cari-pasien': {
-    title: 'Cari Pasien',
-    description: 'Cari berdasarkan NIK, nama, atau nomor rekam medis.',
-    icon: 'search-outline',
-  },
-  'verifikasi-pasien': {
-    title: 'Verifikasi Pasien',
-    description: 'Periksa data identitas dan lanjutkan ke keluhan serta poli.',
-    icon: 'shield-checkmark-outline',
-  },
-  keluhan: {
-    title: 'Keluhan dan Pilih Poli',
-    description: 'Memeriksa keluhan, melihat rekomendasi poli, dan mengonfirmasi poli tujuan pasien.',
-    icon: 'chatbox-ellipses-outline',
-  },
-  'pilih-poli': {
-    title: 'Pilih Poli',
-    description: 'Tentukan poli tujuan dan buat nomor antrean.',
-    icon: 'business-outline',
-  },
-  antrian: {
-    title: 'Antrian',
-    description: 'Pantau antrean poli yang sedang ditangani.',
-    icon: 'list-outline',
-  },
-  'panggil-berikutnya': {
-    title: 'Panggil Berikutnya',
-    description: 'Panggil nomor antrean berikutnya.',
-    icon: 'megaphone-outline',
-  },
-  'panggil-ulang': {
-    title: 'Panggil Ulang',
-    description: 'Panggil kembali pasien yang belum merespons.',
-    icon: 'refresh-outline',
-  },
-  'lewati-no-show': {
-    title: 'Lewati / No Show',
-    description: 'Tandai antrean berikutnya sebagai tidak hadir.',
-    icon: 'close-circle-outline',
-  },
-  riwayat: {
-    title: 'Riwayat',
-    description: 'Riwayat antrean dan pelayanan pada poli yang dipilih.',
-    icon: 'time-outline',
-  },
-};
+const TITLES = new Map([
+  ['cari-pasien', 'Cari pasien'],
+  ['verifikasi-pasien', 'Verifikasi pasien'],
+  ['keluhan', 'Keluhan dan poli'],
+  ['antrian', 'Daftar antrean'],
+  ['riwayat', 'Riwayat pelayanan'],
+]);
 
 function SearchResultCard({ patient }: { patient: PatientModel }) {
   const c = useColors();
@@ -93,7 +42,7 @@ function SearchResultCard({ patient }: { patient: PatientModel }) {
       </View>
       <View style={styles.flex}>
         <Text style={[styles.resultName, { color: c.onSurface }]}>{patient.fullName}</Text>
-        <Text style={[styles.resultMeta, { color: c.onSurfaceVariant }]}>NIK: {maskNik(patient.nik)}</Text>
+        <Text style={[styles.resultMeta, { color: c.onSurfaceVariant }]}>NIK: {patientService.maskNik(patient.nik)}</Text>
         <Text style={[styles.resultMeta, { color: c.onSurfaceVariant }]}>RM: {patient.medicalRecordNumber ?? `RM-${patient.id.slice(-8).toUpperCase()}`}</Text>
         <Text style={[styles.resultStatus, { color: patient.isVerified ? c.success : c.warning }]}>
           {patient.isVerified ? 'Terverifikasi' : 'Belum diverifikasi'}
@@ -109,21 +58,17 @@ function SearchResultCard({ patient }: { patient: PatientModel }) {
   );
 }
 
-function maskNik(nik: string) {
-  if (nik.length < 4) return '****';
-  return `${'*'.repeat(Math.max(0, nik.length - 4))}${nik.slice(-4)}`;
-}
-
 export default function StaffModuleScreen() {
   const c = useColors();
   const params = useLocalSearchParams<{ slug?: string }>();
   const slug = typeof params.slug === 'string' ? params.slug : '';
-  const module = MODULES[slug];
+  const title = TITLES.get(slug);
   const user = useAuthStore((state) => state.user);
   const selectedServiceId = useQueueStore(state => state.selectedServiceId);
   const setSelectedServiceId = useQueueStore(state => state.setSelectedServiceId);
   const serviceId = selectedServiceId || DEFAULT_SERVICES[0].id;
-  const { pendingRegistrations, verifiedRegistrations, currentServing, waitingQueues, completedQueues: completedOrSkipped } = useStaffQueue(serviceId);
+  const { pendingRegistrations, verifiedRegistrations, currentServing, waitingQueues, completedQueues: completedOrSkipped,
+    error, loading, retry } = useStaffQueue(serviceId, slug);
   const [search, setSearch] = useState('');
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -143,7 +88,7 @@ export default function StaffModuleScreen() {
     try {
       setResults(await patientService.search(term));
       setSearched(true);
-    } catch (e: any) {
+    } catch (e) {
       setSearchError(getFirebaseErrorMessage(e));
     } finally {
       setSearching(false);
@@ -158,19 +103,20 @@ export default function StaffModuleScreen() {
   const openComplaint = (regId: string) =>
     router.push(`/(staff)/complaint-form?regId=${regId}`);
 
-  const { callNext, recall, skip, complete } = useQueueActions(activeService.id, currentServing);
-
-  if (!module) {
-    return (
-      <View style={[styles.center, { backgroundColor: c.background }]}>
-        <Text style={[styles.errorTitle, { color: c.onSurface }]}>Menu tidak ditemukan</Text>
-        <Text style={[styles.errorText, { color: c.onSurfaceVariant }]}>Kembali ke Dashboard Petugas.</Text>
-      </View>
-    );
-  }
+  if (!title) return <Redirect href="/(staff)/dashboard" />;
 
   const renderBody = () => {
 
+
+    if (error) {
+      return (
+        <View style={styles.stack}>
+          <Text accessibilityRole="alert" style={{ color: c.error }}>{error}</Text>
+          <OutlineButton label="Coba lagi" onPress={retry} icon="refresh-outline" />
+        </View>
+      );
+    }
+    if (loading) return <ActivityIndicator color={c.primary} />;
 
     if (slug === 'cari-pasien') {
       return (
@@ -190,12 +136,12 @@ export default function StaffModuleScreen() {
                   setSearchError(null);
                 }}
                 onSubmitEditing={doSearch}
-                placeholder="Contoh: 9171..., Budi, RM-..."
+                placeholder="Masukkan NIK, nama, atau nomor RM"
                 placeholderTextColor={c.outline}
                 style={[styles.searchInput, { color: c.onSurface }]}
                 returnKeyType="search"
               />
-              <TouchableOpacity onPress={doSearch} disabled={searching}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Cari pasien" hitSlop={10} onPress={doSearch} disabled={searching || !search.trim()}>
                 {searching ? <ActivityIndicator color={c.primary} /> : <Ionicons name="arrow-forward-circle" size={24} color={c.primary} />}
               </TouchableOpacity>
             </View>
@@ -213,21 +159,21 @@ export default function StaffModuleScreen() {
       );
     }
 
-    if (slug === 'pendaftaran' || slug === 'verifikasi-pasien') {
+    if (slug === 'verifikasi-pasien') {
       const list = pendingRegistrations;
       return (
         <View style={styles.stack}>
           <View style={[styles.summaryCard, { backgroundColor: c.surface, borderColor: c.cardBorder }]}>
             <Text style={[styles.bigNumber, { color: c.primary }]}>{list.length}</Text>
             <Text style={[styles.cardTitle, { color: c.onSurface }]}>Menunggu Verifikasi</Text>
-            <Text style={[styles.cardDescription, { color: c.onSurfaceVariant }]}>Daftar ini memperbarui otomatis dari Firestore.</Text>
+            <Text style={[styles.cardDescription, { color: c.onSurfaceVariant }]}>Pilih pasien untuk memeriksa identitasnya.</Text>
           </View>
           {list.length === 0 ? <Empty label="Tidak ada pendaftaran yang menunggu." /> : null}
         </View>
       );
     }
 
-    if (slug === 'keluhan' || slug === 'pilih-poli') {
+    if (slug === 'keluhan') {
       return (
         <View style={styles.stack}>
           <Text style={[styles.sectionTitle, { color: c.onSurface }]}>Sudah Terverifikasi</Text>
@@ -237,7 +183,7 @@ export default function StaffModuleScreen() {
       );
     }
 
-    if (slug === 'antrian' || slug === 'panggil-berikutnya' || slug === 'panggil-ulang' || slug === 'lewati-no-show') {
+    if (slug === 'antrian') {
       return (
         <View style={styles.stack}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
@@ -255,15 +201,10 @@ export default function StaffModuleScreen() {
             <Text style={[styles.cardLabel, { color: c.onSurfaceVariant }]}>Sedang Dilayani · {activeService.name}</Text>
             <Text style={[styles.servingNumber, { color: c.primary }]}>{currentServing?.queueNumber ?? '---'}</Text>
             <Text style={[styles.currentName, { color: c.onSurface }]}>{currentServing?.patientName ?? 'Belum ada pasien'}</Text>
-
-            {slug === 'panggil-berikutnya' ? <PrimaryButton label="PANGGIL BERIKUTNYA" disabled={!waitingQueues.length} onPress={callNext} /> : null}
-            {slug === 'panggil-berikutnya' ? <OutlineButton label="SELESAI DILAYANI" icon="checkmark-circle-outline" disabled={!currentServing} onPress={complete} /> : null}
-            {slug === 'panggil-ulang' ? <PrimaryButton label="PANGGIL ULANG" disabled={!currentServing} onPress={recall} /> : null}
-            {slug === 'lewati-no-show' ? <OutlineButton label="LEWATI / NO SHOW" icon="close-circle-outline" tone="danger" disabled={!currentServing} onPress={skip} /> : null}
           </View>
 
           <Text style={[styles.sectionTitle, { color: c.onSurface }]}>Daftar Tunggu ({waitingQueues.length})</Text>
-          {slug === 'antrian' && waitingQueues.length === 0 ? <Empty label="Tidak ada antrean menunggu." /> : null}
+          {waitingQueues.length === 0 ? <Empty label="Tidak ada antrean menunggu." /> : null}
         </View>
       );
     }
@@ -274,34 +215,23 @@ export default function StaffModuleScreen() {
           <View style={[styles.summaryCard, { backgroundColor: c.surface, borderColor: c.cardBorder }]}>
             <Text style={[styles.bigNumber, { color: c.primary }]}>{completedOrSkipped.length}</Text>
             <Text style={[styles.cardTitle, { color: c.onSurface }]}>Riwayat Hari Ini · {activeService.name}</Text>
-            <Text style={[styles.cardDescription, { color: c.onSurfaceVariant }]}>Selesai dan no-show yang sudah tercatat di Firestore.</Text>
+            <Text style={[styles.cardDescription, { color: c.onSurfaceVariant }]}>Pasien yang sudah selesai dilayani atau tidak hadir.</Text>
           </View>
           {completedOrSkipped.length === 0 ? <Empty label="Belum ada riwayat untuk poli ini hari ini." /> : null}
         </View>
       );
     }
 
-    return (
-      <View style={styles.stack}>
-        <View style={[styles.heroCard, { backgroundColor: c.surface, borderColor: c.cardBorder }]}>
-          <View style={[styles.heroIcon, { backgroundColor: c.primaryContainer }]}>
-            <Ionicons name={module.icon} size={28} color={c.primary} />
-          </View>
-          <Text style={[styles.cardTitle, { color: c.onSurface }]}>{module.title}</Text>
-          <Text style={[styles.cardDescription, { color: c.onSurfaceVariant }]}>{module.description}</Text>
-          <Text style={[styles.note, { color: c.outline }]}>Modul ini menggunakan Firebase/Firestore melalui service dan repository MedicQ yang sama.</Text>
-        </View>
-      </View>
-    );
+    return null;
   };
 
-  const isWaiting = ['antrian', 'panggil-berikutnya', 'panggil-ulang', 'lewati-no-show'].includes(slug);
-  const isVerified = slug === 'keluhan' || slug === 'pilih-poli';
+  const isWaiting = slug === 'antrian';
+  const isVerified = slug === 'keluhan';
   const rows = isWaiting ? waitingQueues
     : slug === 'riwayat' ? completedOrSkipped
     : slug === 'cari-pasien' ? results
     : isVerified ? verifiedRegistrations
-    : slug === 'pendaftaran' || slug === 'verifikasi-pasien' ? pendingRegistrations : [];
+    : slug === 'verifikasi-pasien' ? pendingRegistrations : [];
 
   return (
     <FlatList<PatientModel | RegistrationModel | QueueModel>
@@ -313,7 +243,7 @@ export default function StaffModuleScreen() {
       initialNumToRender={8}
       windowSize={7}
       ListHeaderComponent={<>
-        <StaffHeader title={module.title} subtitle="Modul Petugas" />
+        <StaffHeader title={title} subtitle="Layanan pasien" />
         <View style={styles.body}>{renderBody()}</View>
       </>}
       renderItem={({ item, index }) => (
@@ -331,7 +261,7 @@ export default function StaffModuleScreen() {
       )}
       ListFooterComponent={
         <View style={styles.body}>
-          <OutlineButton label="Kembali ke Dashboard" icon="chevron-back" onPress={() => router.dismissTo('/(staff)/dashboard')} />
+          <OutlineButton label="Kembali ke dasbor" icon="chevron-back" onPress={() => router.dismissTo('/(staff)/dashboard')} />
           <Text style={[styles.footerUser, { color: c.outline }]}>Masuk sebagai {user?.displayName ?? 'Petugas'}</Text>
         </View>
       }
@@ -355,11 +285,8 @@ const styles = StyleSheet.create({
   body: { width: '100%', maxWidth: 760, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 20, gap: 14 },
   flex: { flex: 1, minWidth: 0 },
   stack: { gap: 12 },
-  heroCard: { borderRadius: 22, borderWidth: 1, padding: 22, gap: 8 },
-  heroIcon: { width: 56, height: 56, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
   cardTitle: { fontSize: 18, lineHeight: 24, fontWeight: '800' },
   cardDescription: { fontSize: 13, lineHeight: 20 },
-  note: { fontSize: 12, lineHeight: 18, marginTop: 4 },
   summaryCard: { borderRadius: 20, borderWidth: 1, padding: 18 },
   bigNumber: { fontSize: 36, lineHeight: 42, fontWeight: '800' },
   searchCard: { borderRadius: 20, borderWidth: 1, padding: 18, gap: 10 },
@@ -385,7 +312,4 @@ const styles = StyleSheet.create({
   servingNumber: { fontSize: 42, lineHeight: 50, fontWeight: '800', letterSpacing: 2 },
   currentName: { fontSize: 15, lineHeight: 20, fontWeight: '600', marginBottom: 8 },
   footerUser: { textAlign: 'center', fontSize: 11, marginTop: 4 },
-  errorTitle: { fontSize: 22, fontWeight: '800' },
-  errorText: { marginTop: 8, textAlign: 'center' },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
 });

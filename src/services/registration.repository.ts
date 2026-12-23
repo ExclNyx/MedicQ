@@ -1,5 +1,8 @@
 import {
-  addDoc,
+  doc,
+  getDocFromServer,
+  getDocsFromServer,
+  setDoc,
   collection,
   getDocs,
   limit,
@@ -22,7 +25,7 @@ function reportListenerError(scope: string, onError?: ListenerErrorHandler) {
 }
 
 function mapRegistration(id: string, raw: Record<string, unknown>): RegistrationModel {
-  return { id, ...fromFirestore(raw) } as unknown as RegistrationModel;
+  return { ...fromFirestore(raw), id } as unknown as RegistrationModel;
 }
 
 function createdAtMs(registration: RegistrationModel): number {
@@ -35,8 +38,22 @@ function newestFirst(items: RegistrationModel[]): RegistrationModel[] {
 }
 
 export class RegistrationRepository {
-  async create(data: Omit<RegistrationModel, 'id' | 'createdAt' | 'updatedAt'>): Promise<string> {
-    const ref = await addDoc(collection(db, Collections.REGISTRATIONS), {
+  async getVisitContext(patientId: string, today: string) {
+    const visits = query(collection(db, Collections.REGISTRATIONS),
+      where('patientId', '==', patientId), where('visitDate', '==', today));
+    const [profile, registrations] = await Promise.all([
+      getDocFromServer(doc(db, Collections.PATIENTS, patientId)), getDocsFromServer(visits),
+    ]);
+    const fullName = profile.data()?.fullName;
+    return {
+      patientName: typeof fullName === 'string' ? fullName.trim() : '',
+      previousVisits: registrations.docs.map(item => mapRegistration(item.id, item.data())),
+    };
+  }
+
+  async create(id: string, data: Omit<RegistrationModel, 'id' | 'createdAt' | 'updatedAt'>): Promise<string> {
+    const ref = doc(db, Collections.REGISTRATIONS, id);
+    await setDoc(ref, {
       ...data,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -92,7 +109,8 @@ export class RegistrationRepository {
     return onSnapshot(q, (snap) => {
       const todayItems = snap.docs
         .map((d) => mapRegistration(d.id, d.data() as Record<string, unknown>));
-      callback(newestFirst(todayItems)[0] ?? null);
+      const sorted = newestFirst(todayItems);
+      callback(sorted.find(item => item.status !== 'CANCELLED') ?? sorted[0] ?? null);
     }, reportListenerError('registration pasien hari ini', onError));
   }
 

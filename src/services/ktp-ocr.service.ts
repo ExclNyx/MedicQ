@@ -1,7 +1,7 @@
 import { extractKtpFromRawText, inferMimeType } from "@/services/ktp-parser";
 import { httpsCallable } from "firebase/functions";
 import { functions } from "@/services/firebase";
-import { isMockKtpOcr } from "@/services/ktp-ocr-config";
+import { isKtpScanEnabled } from "@/services/ktp-ocr-config";
 import type { Gender } from "@/types";
 
 export interface KtpScanResult {
@@ -97,7 +97,7 @@ export async function scanKtpFromImage(
   imageUri: string,
   imageMimeType?: string | null,
 ): Promise<KtpScanResult> {
-  if (isMockKtpOcr()) {
+  if (!isKtpScanEnabled()) {
     throw new Error("Scan KTP sedang dimatikan. Isi data secara manual.");
   }
 

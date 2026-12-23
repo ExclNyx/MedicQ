@@ -1,7 +1,7 @@
 import { getFirebaseErrorMessage } from '@/services/errorMessages';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Redirect, router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { Redirect, router, useFocusEffect } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
@@ -37,12 +37,13 @@ export default function PatientAccessScreen() {
   const [retryKey, setRetryKey] = useState(0);
   const routedToPatientHome = useRef(false);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (!isInitialized) return;
 
     const uid = user?.uid;
     if (!uid || user.role !== 'patient') return;
 
+    setLoadingRegistration(true);
     let active = true;
     routedToPatientHome.current = false;
 
@@ -90,7 +91,7 @@ export default function PatientAccessScreen() {
       active = false;
       unsubscribe?.();
     };
-  }, [isInitialized, user?.uid, user?.role, retryKey]);
+  }, [isInitialized, user?.uid, user?.role, retryKey]));
 
   const logout = async () => {
     await authService.signOut();
@@ -124,7 +125,7 @@ export default function PatientAccessScreen() {
 
   let icon: keyof typeof Ionicons.glyphMap = 'calendar-outline';
   let title = 'Belum Mendaftar Kunjungan';
-  let description = 'Daftar kunjungan terlebih dahulu. Setelah itu datang ke meja pendaftaran agar petugas dapat memverifikasi identitas, mencatat keluhan, dan menentukan poli.';
+  let description = 'Daftar saat Anda sudah di puskesmas. Siapkan identitas untuk diperiksa di loket.';
   let badge = 'BELUM TERDAFTAR';
 
   if (registrationError) {
@@ -140,12 +141,12 @@ export default function PatientAccessScreen() {
   } else if (isVerified) {
     icon = 'shield-checkmark-outline';
     title = 'Identitas Sudah Diverifikasi';
-    description = 'Data kamu sudah benar. Petugas sedang menentukan poli dan membuat nomor antrean.';
+    description = 'Petugas sedang menentukan poli. Nomor antrean akan muncul otomatis.';
     badge = 'TERVERIFIKASI';
   } else if (isCancelled) {
     icon = 'refresh-circle-outline';
     title = 'Pendaftaran Dibatalkan';
-    description = 'Pendaftaran hari ini dibatalkan. Kamu masih bisa membuat pendaftaran baru.';
+    description = 'Anda bisa mendaftar kembali untuk kunjungan hari ini.';
     badge = 'DIBATALKAN';
   }
 
@@ -156,7 +157,7 @@ export default function PatientAccessScreen() {
         contentContainerStyle={{ paddingBottom: 32 + insets.bottom }}
       >
         <PatientHeader
-          title="Akses Pasien"
+          title="Kunjungan saya"
           subtitle="Status kunjungan hari ini"
           showBack={false}
           right={
@@ -175,7 +176,6 @@ export default function PatientAccessScreen() {
         >
           <Text style={[styles.greeting, { color: c.onPrimaryMuted }]}>Halo,</Text>
           <Text style={[styles.name, { color: c.onPrimary }]}>{user?.displayName || 'Pasien'}</Text>
-          <Text style={[styles.subtitle, { color: c.onPrimaryMuted }]}>Akses halaman pasien dibuka setelah nomor antrean diterbitkan.</Text>
         </PatientHeader>
 
         <View style={styles.body}>
@@ -202,39 +202,12 @@ export default function PatientAccessScreen() {
               </View>
             ) : null}
 
-            {registration ? (
-              <View style={[styles.registrationInfo, { backgroundColor: c.surfaceSoft, borderColor: c.outlineVariant }]}>
-                <View style={styles.infoRow}>
-                  <Text style={[styles.infoLabel, { color: c.onSurfaceVariant }]}>Tanggal</Text>
-                  <Text style={[styles.infoValue, { color: c.onSurface }]}>{registration.visitDate}</Text>
-                </View>
-                <View style={styles.infoRow}>
-                  <Text style={[styles.infoLabel, { color: c.onSurfaceVariant }]}>Status</Text>
-                  <Text style={[styles.infoValue, { color: c.primary }]}>
-                    {registration.status === 'REGISTRATION_PENDING'
-                      ? 'Menunggu verifikasi'
-                      : registration.status === 'VERIFIED'
-                        ? 'Terverifikasi'
-                        : registration.status === 'CANCELLED'
-                          ? 'Dibatalkan'
-                          : registration.status}
-                  </Text>
-                </View>
-                {registration.serviceName ? (
-                  <View style={styles.infoRow}>
-                    <Text style={[styles.infoLabel, { color: c.onSurfaceVariant }]}>Poli</Text>
-                    <Text style={[styles.infoValue, { color: c.onSurface }]}>{registration.serviceName}</Text>
-                  </View>
-                ) : null}
-              </View>
-            ) : null}
-
             {(isPending || isVerified) ? (
               <View style={styles.steps}>
                 {[
                   { label: 'Daftar kunjungan', done: true },
                   { label: 'Verifikasi petugas', done: isVerified },
-                  { label: 'Keluhan + poli + nomor antrean', done: false },
+                  { label: 'Penentuan poli dan nomor antrean', done: false },
                 ].map((step, index) => (
                   <View key={step.label} style={styles.stepRow}>
                     <View style={styles.stepRail}>
@@ -255,20 +228,14 @@ export default function PatientAccessScreen() {
                   label="DAFTAR KUNJUNGAN"
                   onPress={goRegisterVisit}
                 />
-                <Text style={[styles.ctaHint, { color: c.onSurfaceVariant }]}>Setelah mendaftar, tunjukkan identitas di loket.</Text>
               </View>
             ) : null}
           </View>
 
-          <View style={[styles.tipCard, { backgroundColor: c.surfaceSoft, borderLeftColor: c.primary }]}>
-            <Ionicons name="lock-closed-outline" size={18} color={c.primary} />
-            <Text style={[styles.tipText, { color: c.onSurfaceVariant }]}>Halaman antrean pasien belum dibuka sebelum petugas menerbitkan nomor antrean. Ini mencegah pasien masuk lebih awal tanpa proses verifikasi.</Text>
-          </View>
-
+          <OutlineButton label="Riwayat kunjungan" icon="time-outline" onPress={() => router.push('/(patient)/history')} />
           <PushCard />
 
           <OutlineButton label="Ubah profil" icon="person-outline" onPress={() => router.push('/(auth)/edit-profile')} />
-          <OutlineButton label="Keluar dari akun" icon="log-out-outline" tone="danger" onPress={logout} />
         </View>
       </ScrollView>
     </View>
@@ -283,7 +250,6 @@ const styles = StyleSheet.create({
   headerButton: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   greeting: { fontSize: 14, fontWeight: '600', lineHeight: 20 },
   name: { fontSize: 26, fontWeight: '800', lineHeight: 34 },
-  subtitle: { fontSize: 13, lineHeight: 19, marginTop: 5 },
   body: { width: '100%', maxWidth: 480, alignSelf: 'center', paddingHorizontal: 20, marginTop: -40, gap: 16 },
   card: { borderRadius: 24, borderWidth: 1, padding: 24, alignItems: 'center', elevation: 3, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8 },
   iconCircle: { width: 62, height: 62, borderRadius: 31, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
@@ -292,9 +258,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 20, lineHeight: 26, fontWeight: '800', textAlign: 'center', marginTop: 12 },
   description: { fontSize: 14, lineHeight: 21, textAlign: 'center', marginTop: 7 },
   registrationInfo: { width: '100%', borderWidth: 1, borderRadius: 16, padding: 14, marginTop: 18, gap: 1 },
-  infoRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 8 },
-  infoLabel: { fontSize: 12 },
-  infoValue: { fontSize: 12, fontWeight: '800', textAlign: 'right', flex: 1 },
+  infoValue: { fontSize: 12, fontWeight: '800', textAlign: 'center' },
   steps: { width: '100%', marginTop: 20 },
   stepRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   stepRail: { width: 24, alignItems: 'center' },
@@ -303,7 +267,4 @@ const styles = StyleSheet.create({
   stepLine: { width: 2, height: 22, borderRadius: 1 },
   stepText: { flex: 1, fontSize: 13, lineHeight: 20, paddingTop: 2, fontWeight: '600' },
   ctaBlock: { width: '100%', gap: 9, marginTop: 20 },
-  ctaHint: { fontSize: 11, lineHeight: 16, textAlign: 'center' },
-  tipCard: { borderRadius: 18, padding: 14, borderLeftWidth: 4, flexDirection: 'row', alignItems: 'flex-start', gap: 9 },
-  tipText: { flex: 1, fontSize: 12, lineHeight: 18 },
 });

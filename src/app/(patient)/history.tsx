@@ -108,7 +108,7 @@ export default function HistoryScreen() {
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={
           <Text style={[styles.count, { color: c.onSurfaceVariant }]}>
-            {loading ? "Memuat..." : `${history.length} kunjungan tercatat`}
+            {loadError ? null : loading ? "Memuat..." : `${history.length} kunjungan terbaru`}
           </Text>
         }
         ListEmptyComponent={loading ? undefined :

@@ -81,7 +81,7 @@ export default function LoginScreen() {
         await authService.signOut();
         setUser(null);
         setFormError(
-          "Role akun belum benar. Periksa users/{UID} di Firestore.",
+          "Akun belum memiliki akses. Hubungi petugas.",
         );
       }
     } catch (error) {

@@ -1,7 +1,7 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { LocationObject, LocationObjectCoords } from 'expo-location';
-import { CLINIC, GEOFENCE_EXIT_MARGIN } from '@/constants/clinic';
+import { CLINIC, GEOFENCE_ENFORCED } from '@/constants/clinic';
 import {
   Coords,
   distanceMeters,
@@ -10,7 +10,7 @@ import {
   reverseGeocode,
   watchCoords,
 } from '@/services/location.service';
-import { notificationService } from '@/services/notification.service';
+import { useAppLifecycle } from '@/hooks/useAppLifecycle';
 
 /** Posisi pasien + status geofence puskesmas. Tracking berhenti otomatis saat layar ditutup. */
 export function useClinicLocation() {
@@ -19,10 +19,12 @@ export function useClinicLocation() {
   const [address, setAddress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastGeocoded = useRef<Coords | null>(null);
-  const wasInside = useRef(false);
+  const [revision, setRevision] = useState(0);
+  const refresh = useCallback(() => setRevision(value => value + 1), []);
+  useAppLifecycle({ onForeground: () => { if (permission !== 'unknown') refresh(); } });
 
   const distance = coords ? Math.round(distanceMeters(coords, CLINIC)) : null;
-  const inside = distance !== null && distance <= CLINIC.radius;
+  const inside = permission === 'granted' && !error && distance !== null && distance <= CLINIC.radius;
 
   const onFix = useCallback((loc: LocationObject) => {
     setError(null);
@@ -38,9 +40,14 @@ export function useClinicLocation() {
   }, []);
 
   useFocusEffect(useCallback(() => {
+    if (!GEOFENCE_ENFORCED) return;
     let sub: { remove: () => void } | undefined;
     let cancelled = false;
     (async () => {
+      setCoords(null);
+      setAddress(null);
+      setError(null);
+      if (revision > 0) setPermission('unknown');
       try {
         const ok = await requestLocationPermission();
         if (cancelled) return;
@@ -49,7 +56,7 @@ export function useClinicLocation() {
         const fix = await getCurrentCoords();
         if (cancelled) return;
         onFix(fix);
-        const s = await watchCoords(onFix);
+        const s = await watchCoords(location => { if (!cancelled) onFix(location); });
         if (cancelled) s.remove();
         else sub = s;
       } catch {
@@ -61,31 +68,7 @@ export function useClinicLocation() {
       lastGeocoded.current = null;
       sub?.remove(); // hentikan subscription agar GPS tidak terus aktif
     };
-  }, [onFix]));
-
-  // Task 3B: event masuk/keluar area. Hysteresis: keluar hanya jika lewat radius + margin,
-  // supaya notifikasi tidak berkedip di tepi radius.
-  useEffect(() => {
-    if (distance === null) return;
-    const nowInside = wasInside.current
-      ? distance <= CLINIC.radius + GEOFENCE_EXIT_MARGIN
-      : distance <= CLINIC.radius;
-    if (nowInside === wasInside.current) return;
-    wasInside.current = nowInside;
-    notificationService.showLocalNotification(
-      nowInside ? 'Anda berada di area puskesmas' : 'Anda keluar dari area puskesmas',
-      nowInside ? 'Pendaftaran kunjungan dapat dilakukan.' : `Pendaftaran hanya bisa dalam radius ${CLINIC.radius} m.`,
-    );
-  }, [distance]);
-
-  const refresh = useCallback(async () => {
-    try {
-      setError(null);
-      onFix(await getCurrentCoords());
-    } catch {
-      setError('Lokasi tidak dapat dibaca. Aktifkan GPS dan coba lagi.');
-    }
-  }, [onFix]);
+  }, [onFix, revision]));
 
   return { permission, coords, address, error, distance, inside, refresh };
 }

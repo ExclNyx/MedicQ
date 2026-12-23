@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
 import { OutlineButton } from '@/components/ui/OutlineButton';
 import { CLINIC } from '@/constants/clinic';
 import { useColors } from '@/hooks/useMedicQTheme';
@@ -10,9 +10,10 @@ type Props = ReturnType<typeof useClinicLocation>;
 
 export function LocationPanel({ permission, coords, address, error, distance, inside, refresh }: Props) {
   const c = useColors();
-  const status =
-    permission === 'denied'
-      ? { icon: 'lock-closed-outline' as const, text: 'Izin lokasi ditolak. Aktifkan di pengaturan agar bisa mendaftar.', ok: false }
+  const status = error
+    ? { icon: 'alert-circle-outline' as const, text: error, ok: false }
+    : permission === 'denied'
+      ? { icon: 'lock-closed-outline' as const, text: Platform.OS === 'web' ? 'Izinkan lokasi di browser, lalu periksa ulang.' : 'Aktifkan izin lokasi di pengaturan agar bisa mendaftar.', ok: false }
       : distance === null
         ? { icon: 'locate-outline' as const, text: 'Membaca lokasi…', ok: false }
         : inside
@@ -29,21 +30,12 @@ export function LocationPanel({ permission, coords, address, error, distance, in
         <Text style={[styles.chipText, { color: status.ok ? c.success : c.error }]}>{status.text}</Text>
       </View>
 
-      {coords ? (
-        <View style={styles.rows}>
-          <Text style={{ color: c.onSurfaceVariant }}>Latitude: {coords.latitude.toFixed(6)}</Text>
-          <Text style={{ color: c.onSurfaceVariant }}>Longitude: {coords.longitude.toFixed(6)}</Text>
-          <Text style={{ color: c.onSurfaceVariant }}>Akurasi: ±{Math.round(coords.accuracy ?? 0)} m</Text>
-          <Text style={{ color: c.onSurfaceVariant }}>Alamat: {address ?? '-'}</Text>
-        </View>
-      ) : null}
-      {error ? <Text style={{ color: c.error, fontSize: 12 }}>{error}</Text> : null}
-
-      {permission === 'denied' ? (
-        <OutlineButton label="Buka Pengaturan" icon="settings-outline" onPress={() => Linking.openSettings()} />
-      ) : (
-        <OutlineButton label="Ambil Lokasi" icon="navigate-outline" onPress={refresh} />
+      {address && <Text style={{ color: c.onSurfaceVariant }}>{address}</Text>}
+      {permission === 'denied' && Platform.OS !== 'web' && (
+        <OutlineButton label="Buka pengaturan" icon="settings-outline" onPress={() => Linking.openSettings()} />
       )}
+      <OutlineButton label="Periksa ulang lokasi" icon="navigate-outline" onPress={refresh}
+        disabled={permission !== 'denied' && !error && !coords} />
     </View>
   );
 }
@@ -53,5 +45,4 @@ const styles = StyleSheet.create({
   title: { fontSize: 16, fontWeight: '700' },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, padding: 12 },
   chipText: { flex: 1, fontSize: 13, fontWeight: '600', lineHeight: 18 },
-  rows: { gap: 2 },
 });

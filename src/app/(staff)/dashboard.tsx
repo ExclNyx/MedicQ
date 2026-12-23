@@ -16,14 +16,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { OutlineButton } from "@/components/ui/OutlineButton";
 import { PrimaryButton } from "@/components/ui/PrimaryButton";
 import { StaffHeader } from "@/components/ui/StaffHeader";
-import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { DEFAULT_SERVICES } from "@/constants/poli-options";
 import { useAuthStore } from "@/hooks/useAuthStore";
 import { useColors } from "@/hooks/useMedicQTheme";
 import { useQueueActions } from "@/hooks/useQueueActions";
 import { useQueueStore } from "@/hooks/useQueueStore";
 import { useStaffQueue } from "@/hooks/useStaffQueue";
-import { authService } from "@/services/auth.service";
 
 const MENU_ITEMS = [
   {
@@ -50,39 +48,17 @@ const MENU_ITEMS = [
   },
   {
     slug: "antrian",
-    title: "Antrian",
+    title: "Daftar antrean",
     description: "Melihat daftar nomor antrean pada poli yang ditangani.",
     icon: "list-outline" as const,
     group: "antrian",
   },
   {
-    slug: "antrian-rest",
-    title: "Antrean (REST API)",
-    description:
-      "Daftarkan pasien tanpa aplikasi dan perbarui status antrean.",
-    icon: "cloud-download-outline" as const,
-    group: "antrian",
-  },
-  {
-    slug: "panggil-berikutnya",
-    title: "Panggil Berikutnya",
-    description: "Memanggil nomor berikutnya secara real-time.",
-    icon: "megaphone-outline" as const,
-    group: "antrian",
-  },
-  {
-    slug: "panggil-ulang",
-    title: "Panggil Ulang",
-    description: "Memanggil kembali pasien yang belum merespons.",
-    icon: "refresh-outline" as const,
-    group: "antrian",
-  },
-  {
-    slug: "lewati-no-show",
-    title: "Lewati / No Show",
-    description: "Menandai pasien yang tidak hadir ketika dipanggil.",
-    icon: "close-circle-outline" as const,
-    group: "antrian",
+    slug: "manual-registration",
+    title: "Daftar di loket",
+    description: "Buat nomor untuk pasien tanpa aplikasi.",
+    icon: "person-add-outline" as const,
+    group: "pasien",
   },
   {
     slug: "riwayat",
@@ -105,8 +81,8 @@ type MenuGroup = "pasien" | "antrian" | "laporan";
 const GROUPS: { key: MenuGroup; title: string; subtitle: string }[] = [
   {
     key: "pasien",
-    title: "Data & Verifikasi",
-    subtitle: "Periksa identitas, keluhan, dan poli tujuan",
+    title: "Pendaftaran dan verifikasi",
+    subtitle: "Daftar di loket, cari pasien, atau verifikasi kunjungan",
   },
   {
     key: "antrian",
@@ -214,13 +190,12 @@ export default function StaffDashboardScreen() {
     verifiedRegistrations,
     currentServing,
     waitingQueues,
-    services,
+    pendingLoaded, verifiedLoaded, queuesLoaded, error, retry,
     staffServiceQueues,
   } = useStaffQueue(serviceId);
 
   const [expanded, setExpanded] = useState<MenuGroup | null>(null);
   const activeService =
-    services.find((s) => s.id === serviceId) ||
     DEFAULT_SERVICES.find((s) => s.id === serviceId) ||
     DEFAULT_SERVICES[0];
 
@@ -232,21 +207,7 @@ export default function StaffDashboardScreen() {
   const { callNext, recall, skip, complete } = useQueueActions(
     activeService.id,
     currentServing,
-  );
-
-  const signOut = async () => {
-    await authService.signOut();
-    useAuthStore.getState().setUser(null);
-    router.replace("/(auth)/login");
-  };
-
-  const right = (
-    <View style={styles.headerRight}>
-      <ThemeToggle />
-      <TouchableOpacity onPress={signOut} style={styles.headerIconButton}>
-        <Ionicons name="log-out-outline" size={20} color={c.onPrimary} />
-      </TouchableOpacity>
-    </View>
+    nextQueue,
   );
 
   const goToMenu = (slug: string) => {
@@ -267,21 +228,10 @@ export default function StaffDashboardScreen() {
         ]}
       >
         <StaffHeader
-          title="Dashboard Petugas"
-          subtitle={todayLabel}
+          title="Dasbor petugas"
+          subtitle={[user?.displayName, todayLabel].filter(Boolean).join(" · ")}
           showBack={false}
-          right={right}
-        >
-          <Text style={[styles.greeting, { color: c.onPrimaryMuted }]}>
-            Halo,
-          </Text>
-          <Text style={[styles.headerTitle, { color: c.onPrimary }]}>
-            {user?.displayName || "Petugas MedicQ"}
-          </Text>
-          <Text style={[styles.headerSubtitle, { color: c.onPrimaryMuted }]}>
-            Kelola pelayanan dan antrean pasien
-          </Text>
-        </StaffHeader>
+        />
 
         <View style={styles.body}>
           <View style={styles.sectionHeader}>
@@ -290,48 +240,41 @@ export default function StaffDashboardScreen() {
                 Ringkasan Hari Ini
               </Text>
               <Text style={[styles.sectionSub, { color: c.onSurfaceVariant }]}>
-                Data yang tersambung langsung ke Firestore.
-              </Text>
-            </View>
-            <View
-              style={[
-                styles.staffBadge,
-                { backgroundColor: c.primaryContainer },
-              ]}
-            >
-              <Ionicons name="medkit-outline" size={15} color={c.primary} />
-              <Text
-                style={[styles.staffBadgeText, { color: c.onPrimaryContainer }]}
-              >
-                PETUGAS
+                Pendaftaran semua poli dan antrean poli terpilih.
               </Text>
             </View>
           </View>
 
+          {error && (
+            <View style={{ gap: 8 }}>
+              <Text accessibilityRole="alert" style={{ color: c.error }}>{error}</Text>
+              <OutlineButton label="Muat ulang data" icon="refresh-outline" onPress={retry} />
+            </View>
+          )}
           <View style={styles.statsGrid}>
             <StatCard
               icon="document-text-outline"
               label="Pendaftaran masuk"
-              value={String(pendingRegistrations.length)}
+              value={pendingLoaded ? String(pendingRegistrations.length) : "—"}
               note="Menunggu verifikasi"
             />
             <StatCard
               icon="people-outline"
               label="Sudah diverifikasi"
-              value={String(verifiedRegistrations.length)}
+              value={verifiedLoaded ? String(verifiedRegistrations.length) : "—"}
               note="Siap diarahkan"
             />
             <StatCard
               icon="time-outline"
               label="Menunggu antrean"
-              value={String(waitingQueues.length)}
+              value={queuesLoaded ? String(waitingQueues.length) : "—"}
               note={activeService.name}
             />
             <StatCard
               icon="pulse-outline"
               label="Sedang aktif"
               value={currentServing?.queueNumber ?? "—"}
-              note={currentServing?.patientName ?? "Belum ada"}
+              note={queuesLoaded ? currentServing?.patientName ?? "Belum ada" : activeService.name}
             />
           </View>
 
@@ -359,8 +302,7 @@ export default function StaffDashboardScreen() {
                   Kontrol Antrean
                 </Text>
                 <Text style={[styles.quickSub, { color: c.onSurfaceVariant }]}>
-                  {activeService.name} · {staffServiceQueues.length} data hari
-                  ini
+                  {activeService.name}{queuesLoaded ? ` · ${staffServiceQueues.length} kunjungan hari ini` : ""}
                 </Text>
               </View>
             </View>
@@ -401,14 +343,14 @@ export default function StaffDashboardScreen() {
               {currentServing?.queueNumber ?? "---"}
             </Text>
             <Text style={[styles.currentName, { color: c.onSurface }]}>
-              {currentServing?.patientName ?? "Belum ada pasien yang dipanggil"}
+              {queuesLoaded ? currentServing?.patientName ?? "Belum ada pasien yang dipanggil" : error ? "Gagal memuat antrean" : "Memuat antrean…"}
             </Text>
 
             <PrimaryButton
               label={
                 nextQueue
-                  ? `PANGGIL BERIKUTNYA (${nextQueue.queueNumber})`
-                  : "TIDAK ADA ANTREAN"
+                  ? currentServing ? `Selesaikan ${currentServing.queueNumber} dan panggil ${nextQueue.queueNumber}` : `Panggil ${nextQueue.queueNumber}`
+                  : queuesLoaded ? "Tidak ada yang menunggu" : "Panggil berikutnya"
               }
               disabled={!nextQueue}
               onPress={callNext}
@@ -422,7 +364,7 @@ export default function StaffDashboardScreen() {
                 onPress={recall}
               />
               <OutlineButton
-                label="Lewati / No Show"
+                label="Pindah ke akhir antrean"
                 icon="close-circle-outline"
                 tone="danger"
                 disabled={!currentServing}
@@ -509,30 +451,9 @@ const styles = StyleSheet.create({
     gap: 20,
   },
   flexGrow: { flexGrow: 1 },
-  greeting: { fontSize: 14, lineHeight: 20, marginTop: 8 },
-  headerTitle: { fontSize: 26, lineHeight: 32, fontWeight: "800" },
-  headerSubtitle: { fontSize: 14, lineHeight: 20, marginTop: 4 },
-  headerRight: { flexDirection: "row", alignItems: "center", gap: 6 },
-  headerIconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.14)",
-  },
   sectionHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
   sectionTitle: { fontSize: 18, lineHeight: 24, fontWeight: "800" },
   sectionSub: { fontSize: 13, lineHeight: 19, marginTop: 3 },
-  staffBadge: {
-    minHeight: 34,
-    paddingHorizontal: 12,
-    borderRadius: 17,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  staffBadgeText: { fontSize: 11, fontWeight: "800", letterSpacing: 0.5 },
   statsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   statCard: {
     flexBasis: 148,

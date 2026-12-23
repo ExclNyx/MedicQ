@@ -2,7 +2,7 @@ import * as Location from 'expo-location';
 
 export type Coords = { latitude: number; longitude: number };
 
-/** Task 1: minta izin lokasi saat aplikasi aktif (foreground). */
+/** minta izin lokasi saat aplikasi aktif (foreground). */
 export async function requestLocationPermission(): Promise<boolean> {
   const { status } = await Location.requestForegroundPermissionsAsync();
   return status === 'granted';
@@ -21,7 +21,7 @@ export function watchCoords(onFix: (loc: Location.LocationObject) => void) {
   );
 }
 
-/** Task 3A: reverse geocoding, koordinat -> alamat. */
+/** reverse geocoding, koordinat -> alamat. */
 export async function reverseGeocode(c: Coords): Promise<string | null> {
   const [p] = await Location.reverseGeocodeAsync(c);
   if (!p) return null;

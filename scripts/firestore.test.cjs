@@ -37,7 +37,7 @@ test('Aturan akun, profil, pendaftaran, dan antrean pasien', async t => {
   await updateDoc(patient, { address: 'Alamat berikutnya', updatedAt: stamp });
   await assert.rejects(getDoc(doc(other, 'patients', uid)), denied);
   await assert.rejects(updateDoc(patient, { isVerified: true, updatedAt: stamp }), denied);
-  const reg = doc(db, 'registrations', uid);
+  const reg = doc(db, 'registrations', '2026-12-19_' + uid + '_0');
   const data = {
     patientId: uid, patientName: 'Pasien Tes', visitDate: '2026-12-19', status: 'REGISTRATION_PENDING',
     complaints: [], complaintNote: '', staffId: null, serviceId: null, serviceName: null,
@@ -45,6 +45,8 @@ test('Aturan akun, profil, pendaftaran, dan antrean pasien', async t => {
   };
   await assert.rejects(setDoc(reg, { ...data, queueId: 'uji' }), denied);
   await setDoc(reg, data);
+  await assert.rejects(setDoc(reg, { ...data, patientName: 'Nama berbeda' }), denied);
+  await assert.rejects(getDoc(doc(other, 'registrations', reg.id)), denied);
   await assert.rejects(updateDoc(reg, { status: 'VERIFIED', updatedAt: stamp }), denied);
   await updateDoc(reg, { status: 'CANCELLED', updatedAt: stamp });
   await assert.rejects(setDoc(doc(db, 'public_queues', uid), { patientName: 'Tes' }), denied);

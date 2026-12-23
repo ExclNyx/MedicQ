@@ -42,11 +42,11 @@ export default function PatientDetailScreen() {
   }, [id, retry]);
 
   const handleVerify = async () => {
-    if (!regId || typeof regId !== 'string' || !user?.uid) return;
+    if (verifyLoading || typeof regId !== 'string' || !regId || !user?.uid || !patient || patient.id !== id) return;
     setError(null);
     setVerifyLoading(true);
     try {
-      await registrationService.verifyPatient(regId, user.uid);
+      await registrationService.verifyPatient(regId, user.uid, patient.id);
       if (Platform.OS === 'web') return router.replace({ pathname: '/(staff)/complaint-form', params: { regId } });
       Alert.alert('Identitas Terverifikasi', 'Lanjut pencatatan keluhan & penentuan poli.', [
         {
@@ -54,7 +54,7 @@ export default function PatientDetailScreen() {
           onPress: () => router.replace(`/(staff)/complaint-form?regId=${regId}`),
         },
       ]);
-    } catch (e: any) {
+    } catch (e) {
       setError(getFirebaseErrorMessage(e));
     } finally {
       setVerifyLoading(false);
@@ -102,7 +102,7 @@ export default function PatientDetailScreen() {
         contentContainerStyle={[styles.scroll, { paddingBottom: 32 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
       >
-        <StaffHeader title="Verifikasi Pasien" subtitle="Cocokkan data diri dengan KTP" />
+        <StaffHeader title={regId ? "Verifikasi pasien" : "Detail pasien"} subtitle={regId ? "Cocokkan data diri dengan KTP" : "Identitas pasien"} />
 
         <View style={styles.body}>
           {/* Ringkasan pasien */}

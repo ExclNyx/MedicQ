@@ -6,7 +6,7 @@ import { CLINIC } from '@/constants/clinic';
 import { useColors } from '@/hooks/useMedicQTheme';
 import type { Coords } from '@/services/location.service';
 
-/** Task 2: peta, marker puskesmas, lingkaran geofence, dan posisi pasien. */
+/** Peta, marker puskesmas, lingkaran geofence, dan posisi pasien. */
 export function ClinicMap({ coords }: { coords: Coords | null }) {
   const c = useColors();
   const ref = useRef<MapView>(null);

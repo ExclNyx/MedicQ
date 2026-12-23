@@ -39,6 +39,7 @@ export function PatientHeader({
   const handleBack = () => {
     if (onBack) onBack();
     else if (router.canGoBack()) router.back();
+    else router.replace('/');
   };
 
   return (

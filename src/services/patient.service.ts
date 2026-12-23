@@ -56,16 +56,8 @@ export class PatientService {
     return patientRepository.getById(patientId);
   }
 
-  async findByNik(nik: string): Promise<PatientModel | null> {
-    return patientRepository.searchByNik(nik);
-  }
-
   async search(term: string): Promise<PatientModel[]> {
     return patientRepository.search(term);
-  }
-
-  async delete(patientId: string): Promise<void> {
-    return patientRepository.delete(patientId);
   }
 
   maskNik(nik: string): string {
