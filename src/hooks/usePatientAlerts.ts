@@ -23,10 +23,6 @@ export function usePatientAlerts(
   const setLastNotifiedEvent = useQueueStore((state) => state.setLastNotifiedEvent);
 
   useEffect(() => {
-    void notificationService.prepare();
-  }, []);
-
-  useEffect(() => {
     if (!myQueue) return;
 
     const nextAhead = aheadQueues[0];
@@ -50,6 +46,8 @@ export function usePatientAlerts(
       void notificationService.showLocalNotification(
         'Giliran Anda!',
         `Nomor ${myQueue.queueNumber} dipanggil. Segera menuju ${myQueue.serviceName}.`,
+        'queue-status',
+        event,
       );
     } else {
       void notificationService.vibrate('warning');

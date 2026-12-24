@@ -72,7 +72,7 @@ export interface RegistrationModel {
   checkinAccuracy?: number | null;
   /** Jarak ke titik puskesmas dalam meter. */
   checkinDistance?: number | null;
-  /** Surat rujukan di Supabase Storage (Modul 5: Document Picker / Camera). */
+  /** Surat rujukan di Supabase Storage (bucket 'referrals'). Null bila tidak melampirkan. */
   referralPath?: string | null;
   referralName?: string | null;
   referralMime?: string | null;

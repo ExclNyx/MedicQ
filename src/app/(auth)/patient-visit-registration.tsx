@@ -5,16 +5,21 @@ import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { OutlineButton } from '@/components/ui/OutlineButton';
-import { ReferralPicker } from '@/components/referral/ReferralPicker';
 import { LocationPanel } from '@/components/location/LocationPanel';
+import { ReferralPicker } from '@/components/referral/ReferralPicker';
 import { PatientHeader } from '@/components/ui/PatientHeader';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
 import { GEOFENCE_ENFORCED } from '@/constants/clinic';
 import { useClinicLocation } from '@/hooks/useClinicLocation';
 import { useColors } from '@/hooks/useMedicQTheme';
 import { useAuthStore } from '@/hooks/useAuthStore';
+import {
+  removeReferral,
+  uploadReferral,
+  type ReferralFile,
+  type ReferralMeta,
+} from '@/services/referral.service';
 import { registrationService } from '@/services/registration.service';
-import { removeReferral, uploadReferral, type ReferralFile, type ReferralMeta } from '@/services/referral.service';
 
 const STEPS = [
   {
@@ -51,17 +56,17 @@ export default function PatientVisitRegistrationScreen() {
   const handleSubmit = async () => {
     if (!user || loading || blocked) return;
     setLoading(true);
-    let uploaded: ReferralMeta | null = null;
+    let uploaded: ReferralMeta | undefined;
     try {
-      // 1) upload surat rujukan (jika ada) ke Supabase Storage  2) simpan lokasi + metadata ke tabel registrations
+      // 1) Upload berkas dulu (bila ada), 2) simpan pendaftaran + metadata berkas.
       if (referral) uploaded = await uploadReferral(user.uid, referral);
       await registrationService.createRegistration({
         patientId: user.uid,
         patientName: user.displayName,
+        referral: uploaded,
         checkin: loc.coords && loc.distance !== null
           ? { latitude: loc.coords.latitude, longitude: loc.coords.longitude, accuracy: loc.coords.accuracy ?? null, distance: loc.distance }
           : undefined,
-        referral: uploaded ?? undefined,
       });
       Alert.alert(
         'Pendaftaran Berhasil',
@@ -69,7 +74,8 @@ export default function PatientVisitRegistrationScreen() {
         [{ text: 'OK', onPress: () => router.back() }],
       );
     } catch (error: any) {
-      if (uploaded) removeReferral(uploaded.path).catch(() => {}); // jangan tinggalkan berkas yatim
+      // Pendaftaran gagal: buang berkas yang terlanjur ter-upload agar tidak jadi sampah.
+      if (uploaded) await removeReferral(uploaded.path).catch(() => {});
       Alert.alert('Gagal', error?.message || 'Tidak dapat membuat pendaftaran hari ini.');
     } finally {
       setLoading(false);

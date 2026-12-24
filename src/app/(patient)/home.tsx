@@ -359,6 +359,11 @@ export default function PatientHomeScreen() {
           </TouchableOpacity>
 
           <OutlineButton
+            label="Notifikasi dan pengingat"
+            icon="notifications-outline"
+            onPress={() => router.push("/(auth)/notifications")}
+          />
+          <OutlineButton
             label={
               refreshHint
                 ? "Data diperbarui otomatis"

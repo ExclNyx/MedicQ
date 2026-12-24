@@ -1,3 +1,6 @@
+//Nama: Excl Radit Pratama
+//NIM: 202410370110070
+
 import { useState } from "react";
 import { Alert, Button, Platform, TextInput, View } from "react-native";
 import { supabase } from "@/lib/supabase";

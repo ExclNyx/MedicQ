@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { format } from 'date-fns';
 import { id as localeId } from 'date-fns/locale';
 import type { RegistrationModel } from '@/types';
 import { useColors } from '@/hooks/useMedicQTheme';
+import { getReferralUrl } from '@/services/referral.service';
 
 interface Props {
   registration: RegistrationModel;
@@ -21,6 +22,15 @@ export function RegistrationItem({
   const timeStr = registration.createdAt
     ? format(new Date(registration.createdAt), 'HH:mm', { locale: localeId })
     : '-';
+
+  async function openReferral() {
+    if (!registration.referralPath) return;
+    try {
+      await Linking.openURL(await getReferralUrl(registration.referralPath));
+    } catch (e: any) {
+      Alert.alert('Rujukan', e?.message || 'Berkas tidak dapat dibuka.');
+    }
+  }
 
   return (
     <View
@@ -50,6 +60,17 @@ export function RegistrationItem({
           {registration.isManual ? 'Manual' : 'Aplikasi'} · {timeStr}
         </Text>
       </View>
+
+      {registration.referralPath ? (
+        <TouchableOpacity
+          style={[styles.iconBtn, { backgroundColor: c.surfaceSoft }]}
+          onPress={openReferral}
+          accessibilityRole="button"
+          accessibilityLabel={`Lihat surat rujukan ${registration.patientName}`}
+        >
+          <Ionicons name="attach-outline" size={20} color={c.primary} />
+        </TouchableOpacity>
+      ) : null}
 
       <TouchableOpacity
         style={[styles.btn, { backgroundColor: c.primary }]}
@@ -88,6 +109,7 @@ const styles = StyleSheet.create({
   info: { flex: 1, minWidth: 0 },
   name: { fontSize: 15, fontWeight: '700', lineHeight: 20 },
   meta: { fontSize: 12, marginTop: 2, lineHeight: 16 },
+  iconBtn: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   btn: {
     paddingHorizontal: 14,
     paddingVertical: 10,

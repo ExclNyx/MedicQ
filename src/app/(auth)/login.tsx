@@ -135,8 +135,6 @@ export default function LoginScreen() {
       />
 
       <PrimaryButton label="Masuk" onPress={handleLogin} loading={loading} />
-      {/*Khusus demo*/}
-
       <View style={[styles.divider, { backgroundColor: c.outlineVariant }]} />
 
       <View style={styles.registerRow}>
@@ -164,15 +162,6 @@ export default function LoginScreen() {
           >
             <Text style={[styles.devLinkText, { color: c.outline }]}>
               [Dev] Buka Display Board TV
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => router.push("/(auth)/demo")}
-            style={styles.devLink}
-            accessibilityRole="link"
-          >
-            <Text style={[styles.devLinkText, { color: c.primary }]}>
-              [Modul 4] Secure Vault & Supabase Cloud Bridge
             </Text>
           </TouchableOpacity>
         </>

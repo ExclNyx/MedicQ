@@ -391,8 +391,12 @@ export default function PatientAccessScreen() {
                   onPress={goRegisterVisit}
                 />
                 <PrimaryButton
-                  label="DAFTAR Notes"
-                  onPress={() => router.push("/notes")}
+                  label="Gunakan kamera"
+                  onPress={() => router.push("/(auth)/demo")}
+                />
+                <PrimaryButton
+                  label="Up Rujukan"
+                  onPress={() => router.push("/(auth)/pilihan_demo")}
                 />
                 <Text style={[styles.ctaHint, { color: c.onSurfaceVariant }]}>
                   Setelah mendaftar, datang ke receptionist/petugas untuk
@@ -416,6 +420,11 @@ export default function PatientAccessScreen() {
             </Text>
           </View>
 
+          <OutlineButton
+            label="Notifikasi dan pengingat"
+            icon="notifications-outline"
+            onPress={() => router.push("/(auth)/notifications")}
+          />
           <OutlineButton
             label="Ubah profil"
             icon="person-outline"

@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState, useEffect } from 'react';
-import * as WebBrowser from 'expo-web-browser';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OutlineButton } from '@/components/ui/OutlineButton';
@@ -11,7 +10,6 @@ import { useColors } from '@/hooks/useMedicQTheme';
 import { patientService } from '@/services/patient.service';
 import { registrationRepository } from '@/services/registration.repository';
 import { registrationService } from '@/services/registration.service';
-import { getReferralUrl } from '@/services/referral.service';
 import { PatientModel, RegistrationModel } from '@/types';
 import { useAuthStore } from '@/hooks/useAuthStore';
 
@@ -25,7 +23,6 @@ export default function PatientDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [verifyLoading, setVerifyLoading] = useState(false);
   const [registration, setRegistration] = useState<RegistrationModel | null>(null);
-  const [openingReferral, setOpeningReferral] = useState(false);
 
   useEffect(() => {
     if (!id || typeof id !== 'string') return;
@@ -43,18 +40,6 @@ export default function PatientDetailScreen() {
     if (!regId || typeof regId !== 'string') return;
     registrationRepository.getById(regId).then(setRegistration).catch(() => setRegistration(null));
   }, [regId]);
-
-  const openReferral = async () => {
-    if (!registration?.referralPath) return;
-    setOpeningReferral(true);
-    try {
-      await WebBrowser.openBrowserAsync(await getReferralUrl(registration.referralPath));
-    } catch (e: any) {
-      Alert.alert('Gagal', e?.message || 'Surat rujukan tidak dapat dibuka.');
-    } finally {
-      setOpeningReferral(false);
-    }
-  };
 
   const handleVerify = async () => {
     if (!regId || typeof regId !== 'string' || !user?.uid) return;
@@ -203,21 +188,12 @@ export default function PatientDetailScreen() {
           {registration ? (
             <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.cardBorder }]}>
               <Text style={[styles.cardTitle, { color: c.onSurface }]}>Data Kunjungan</Text>
-              <View style={[styles.row, { borderBottomWidth: 1, borderBottomColor: c.outlineVariant }]}>
+              <View style={styles.row}>
                 <Text style={[styles.rowLabel, { color: c.onSurfaceVariant }]}>Lokasi saat daftar</Text>
                 <Text style={[styles.rowValue, { color: c.onSurface }]}>
                   {registration.checkinDistance != null ? `${registration.checkinDistance} m dari puskesmas` : 'Tidak tercatat'}
                 </Text>
               </View>
-              <View style={styles.row}>
-                <Text style={[styles.rowLabel, { color: c.onSurfaceVariant }]}>Surat rujukan</Text>
-                <Text style={[styles.rowValue, { color: c.onSurface }]} numberOfLines={2}>
-                  {registration.referralName ?? 'Tidak dilampirkan'}
-                </Text>
-              </View>
-              {registration.referralPath ? (
-                <OutlineButton label="Buka Surat Rujukan" icon="document-text-outline" onPress={openReferral} disabled={openingReferral} />
-              ) : null}
             </View>
           ) : null}
 

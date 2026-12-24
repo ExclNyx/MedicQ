@@ -38,9 +38,21 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
+/** Dipakai bila komponen ter-render di luar ThemeProvider, supaya aplikasi tidak crash. */
+const FALLBACK_THEME: ThemeContextValue = {
+  colors: palette.light,
+  mode: 'light',
+  isDark: false,
+  setMode: () => {},
+  cycleMode: () => {},
+};
+
 export function useTheme(): ThemeContextValue {
   const ctx = useContext(ThemeContext);
-  if (!ctx) throw new Error('useTheme harus dipakai di dalam ThemeProvider');
+  if (!ctx) {
+    if (__DEV__) console.warn('useTheme dipanggil di luar ThemeProvider; memakai tema terang. Periksa src/app/_layout.tsx.');
+    return FALLBACK_THEME;
+  }
   return ctx;
 }
 

@@ -61,12 +61,6 @@ Jika Expo sudah berjalan, hentikan terlebih dahulu dengan `Ctrl+C`, lalu jalanka
 
 Kode aplikasi menggunakan Supabase saja dan tidak lagi memanggil Firebase/Firestore. SQL ini menyiapkan skema Supabase baru; data yang sebelumnya tersimpan di Firebase tidak ikut berpindah otomatis. Jika ada data lama yang perlu dipertahankan, ekspor dari Firebase dan impor secara terpisah ke tabel yang sesuai sebelum Firebase dinonaktifkan.
 
-## Modul 5: lokasi check-in + surat rujukan
+## Modul 5: lokasi check-in
 
-Untuk project yang tabelnya sudah dibuat, jalankan `supabase/modul5-device-access.sql` di **SQL Editor** (aman diulang). File ini:
-
-1. menambah kolom `checkin*` dan `referral*` pada `registrations`;
-2. membuat bucket privat `referrals` (maks 5 MB; PDF/JPEG/PNG/WebP);
-3. memasang policy storage: pasien hanya menulis/menghapus di folder `<uid>/`, petugas dan admin dapat membaca semua.
-
-Cek: **Storage** menampilkan bucket `referrals` (Private), dan kolom baru muncul di Table Editor.
+Jalankan `supabase/modul5-device-access.sql` di SQL Editor (aman diulang) untuk menambah kolom `checkin*` pada `registrations`.

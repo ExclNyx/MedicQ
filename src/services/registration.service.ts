@@ -1,6 +1,7 @@
 import { getTodayString } from "@/lib/date";
 import { patientRepository } from "@/services/patient.repository";
 import { registrationRepository } from "@/services/registration.repository";
+import type { ReferralMeta } from "@/services/referral.service";
 import { RegistrationModel } from "@/types";
 
 export interface CreateRegistrationInput {
@@ -9,8 +10,8 @@ export interface CreateRegistrationInput {
   isManual?: boolean;
   /** Posisi pasien saat mendaftar (hasil expo-location). */
   checkin?: { latitude: number; longitude: number; accuracy: number | null; distance: number };
-  /** Metadata surat rujukan yang sudah ter-upload ke Supabase Storage. */
-  referral?: { path: string; name: string; mime: string; size: number };
+  /** Metadata surat rujukan yang SUDAH ter-upload ke Storage (opsional). */
+  referral?: ReferralMeta;
 }
 
 export interface VerifyAndComplaintInput {
@@ -46,10 +47,15 @@ export class RegistrationService {
       checkinLongitude: input.checkin?.longitude ?? null,
       checkinAccuracy: input.checkin?.accuracy ?? null,
       checkinDistance: input.checkin?.distance ?? null,
-      referralPath: input.referral?.path ?? null,
-      referralName: input.referral?.name ?? null,
-      referralMime: input.referral?.mime ?? null,
-      referralSize: input.referral?.size ?? null,
+      // Kolom rujukan hanya dikirim bila ada, jadi pendaftaran tanpa berkas tetap jalan.
+      ...(input.referral
+        ? {
+            referralPath: input.referral.path,
+            referralName: input.referral.name,
+            referralMime: input.referral.mime,
+            referralSize: input.referral.size,
+          }
+        : {}),
     });
 
     return id;

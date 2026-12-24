@@ -63,6 +63,7 @@ export function useClinicLocation() {
     notificationService.showLocalNotification(
       inside ? 'Anda berada di area puskesmas' : 'Anda keluar dari area puskesmas',
       inside ? 'Pendaftaran kunjungan dapat dilakukan.' : `Pendaftaran hanya bisa dalam radius ${CLINIC.radius} m.`,
+      'patient-access',
     );
   }, [inside, coords]);
 

@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { cancelReminder, reminders } from '@/services/push';
 import { UserModel } from '@/types';
 import { userRepository } from '@/services/user.repository';
 import { useAuthStore } from '@/hooks/useAuthStore';
@@ -89,6 +90,15 @@ export class AuthService {
   }
 
   async signOut(): Promise<void> {
+    const user = useAuthStore.getState().user;
+    if (user?.role === 'patient') {
+      try {
+        const pending = await reminders(user.uid);
+        await Promise.all(pending.map(item => cancelReminder(item.identifier)));
+      } catch {
+        console.warn('[MedicQ] Pengingat lokal tidak dapat dibersihkan.');
+      }
+    }
     const { error } = await supabase.auth.signOut();
     if (error) throw error;
     useAuthStore.getState().setUser(null);

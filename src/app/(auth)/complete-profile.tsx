@@ -3,16 +3,10 @@ import { DatePickerField } from "@/components/ui/DatePickerField";
 import { FormField } from "@/components/ui/FormField";
 import { PrimaryButton } from "@/components/ui/PrimaryButton";
 import { useColors } from "@/hooks/useMedicQTheme";
-import { scanKtpFromImage } from "@/services/ktp-ocr.service";
 import type { Gender } from "@/types";
-import { Ionicons } from "@expo/vector-icons";
-import * as ImagePicker from "expo-image-picker";
-import { CameraCaptureModal, type CapturedPhoto } from "@/components/device/CameraCaptureModal";
-import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { useRef, useState, type RefObject } from "react";
 import {
-  ActivityIndicator,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -32,7 +26,6 @@ type Values = {
   phone: string;
 };
 type Errors = Partial<Record<Field, string>>;
-type ScanState = "idle" | "processing" | "filled" | "error";
 
 /** Field TextInput yang bisa di-focus via keyboard (TTL pakai kalender, bukan keyboard). */
 const TEXT_FIELDS: Exclude<Field, "gender" | "dob">[] = [
@@ -88,13 +81,6 @@ function validate(values: Values, gender: Gender | null): Errors {
   return errors;
 }
 
-const PICKER_OPTIONS: ImagePicker.ImagePickerOptions = {
-  mediaTypes: ["images"],
-  quality: 0.8,
-  allowsEditing: true,
-  aspect: [4, 3],
-};
-
 export default function CompleteProfileScreen() {
   const c = useColors();
   const nikRef = useRef<TextInputInstance>(null);
@@ -124,9 +110,6 @@ export default function CompleteProfileScreen() {
   const [formError, setFormError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const [scanState, setScanState] = useState<ScanState>("idle");
-  const [scanError, setScanError] = useState<string | null>(null);
-
   const setValue = (field: keyof Values, text: string) => {
     setValues((prev) => ({ ...prev, [field]: text }));
     setErrors((prev) => ({ ...prev, [field]: undefined }));
@@ -148,76 +131,9 @@ export default function CompleteProfileScreen() {
     }
   };
 
-  // Kamera KTP memakai expo-camera (CameraCaptureModal); galeri tetap memakai expo-image-picker.
-  const [cameraOpen, setCameraOpen] = useState(false);
-
-  const processKtp = async (uri: string, mimeType?: string | null) => {
-    try {
-      setScanState("processing");
-      const scan = await scanKtpFromImage(uri, mimeType);
-
-      setValues((prev) => ({
-        ...prev,
-        nik: scan.nik,
-        fullName: scan.fullName,
-        dob: scan.dob || prev.dob,
-        address: scan.address || prev.address,
-      }));
-      if (scan.gender) setGender(scan.gender);
-      setErrors((prev) => ({
-        ...prev,
-        nik: undefined,
-        fullName: undefined,
-        dob: undefined,
-        gender: undefined,
-        address: undefined,
-      }));
-      setScanState("filled");
-      setScanError(null);
-    } catch (error) {
-      setScanState("error");
-      setScanError(
-        error instanceof Error
-          ? error.message
-          : "Gagal membaca KTP. Coba foto yang lebih jelas, atau isi manual.",
-      );
-    }
-  };
-
-  const handleKtpPhoto = (photo: CapturedPhoto) => {
-    setCameraOpen(false);
-    void processKtp(photo.uri, photo.mimeType);
-  };
-
-  const handleScanKtp = async (source: "camera" | "library") => {
-    if (loading || scanState === "processing") return;
-    setFormError(null);
-
-    if (source === "camera") {
-      setCameraOpen(true); // izin kamera diminta di dalam modal
-      return;
-    }
-
-    try {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        setScanState("error");
-        setScanError("Izin foto diperlukan untuk memilih gambar KTP. Silakan isi manual.");
-        return;
-      }
-      const result = await ImagePicker.launchImageLibraryAsync(PICKER_OPTIONS);
-      if (result.canceled || !result.assets?.[0]) return;
-      const asset = result.assets[0];
-      await processKtp(asset.uri, asset.mimeType);
-    } catch (error) {
-      setScanState("error");
-      setScanError(error instanceof Error ? error.message : "Gagal membuka galeri.");
-    }
-  };
-
   const authStore = useAuthStore();
   const handleSubmit = async () => {
-    if (loading || scanState === "processing") return;
+    if (loading) return;
 
     const found = validate(values, gender);
     setErrors(found);
@@ -253,9 +169,6 @@ export default function CompleteProfileScreen() {
     }
   };
 
-  const scanBusy = scanState === "processing" || loading;
-  const scanButtonColors = [c.primaryLight, c.primary, c.primaryDeep] as const;
-
   return (
     <AuthScreen
       title="Lengkapi Data Diri"
@@ -263,98 +176,6 @@ export default function CompleteProfileScreen() {
       step={{ current: 2, total: 2 }}
       error={formError}
     >
-      {/* Scan KTP — isi otomatis, pendaftar koreksi bila ada yang salah */}
-      <View
-        style={[
-          styles.scanCard,
-          {
-            backgroundColor: c.surfaceSoft,
-            borderColor: c.cardBorder,
-            borderLeftColor: c.primary,
-            shadowColor: c.primaryDeep,
-          },
-        ]}
-      >
-        <Text style={[styles.scanTitle, { color: c.onSurface }]}>Scan KTP</Text>
-        <Text style={[styles.scanHelper, { color: c.onSurfaceVariant }]}>
-          Isi otomatis dari foto KTP. Periksa kembali sebelum menyimpan.
-        </Text>
-
-        {scanState === "filled" && (
-          <View
-            style={[
-              styles.scanSuccess,
-              { backgroundColor: c.successBg, borderColor: c.success },
-            ]}
-            accessibilityRole="alert"
-          >
-            <Text style={[styles.scanSuccessText, { color: c.success }]}>
-              Data terisi dari scan KTP — periksa kembali.
-            </Text>
-          </View>
-        )}
-        {scanState === "error" && scanError ? (
-          <View
-            style={[
-              styles.scanErrorBox,
-              { backgroundColor: c.errorContainer, borderColor: c.error },
-            ]}
-            accessibilityRole="alert"
-          >
-            <Text style={[styles.scanErrorText, { color: c.error }]}>
-              {scanError}
-            </Text>
-          </View>
-        ) : null}
-
-        <TouchableOpacity
-          style={[
-            styles.scanButton,
-            scanBusy && styles.scanButtonDisabled,
-            { shadowColor: c.primaryDeep },
-          ]}
-          onPress={() => handleScanKtp("camera")}
-          disabled={scanBusy}
-          activeOpacity={0.85}
-          accessibilityRole="button"
-          accessibilityLabel="Ambil foto KTP dengan kamera"
-          accessibilityState={{
-            disabled: scanBusy,
-            busy: scanState === "processing",
-          }}
-        >
-          <LinearGradient
-            colors={scanButtonColors}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 0, y: 1 }}
-            style={styles.scanButtonGradient}
-          >
-            {scanState === "processing" ? (
-              <ActivityIndicator color={c.onPrimary} />
-            ) : (
-              <View style={styles.scanButtonInner}>
-                <Ionicons name="camera-outline" size={18} color={c.onPrimary} />
-                <Text style={[styles.scanButtonText, { color: c.onPrimary }]}>
-                  Ambil Foto KTP
-                </Text>
-              </View>
-            )}
-          </LinearGradient>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.scanLink}
-          onPress={() => handleScanKtp("library")}
-          disabled={scanBusy}
-          accessibilityRole="button"
-          accessibilityLabel="Pilih foto KTP dari galeri"
-        >
-          <Text style={[styles.scanLinkText, { color: c.primary }]}>
-            Pilih dari galeri
-          </Text>
-        </TouchableOpacity>
-      </View>
-
       <FormField
         ref={nikRef}
         label="NIK"
@@ -390,7 +211,7 @@ export default function CompleteProfileScreen() {
         onChange={handleDobChange}
         error={errors.dob}
         hint="Ketuk untuk memilih tanggal sesuai KTP."
-        disabled={loading || scanState === "processing"}
+        disabled={loading}
       />
 
       <View style={styles.group}>
@@ -493,81 +314,11 @@ export default function CompleteProfileScreen() {
         onPress={handleSubmit}
         loading={loading}
       />
-      <CameraCaptureModal
-        visible={cameraOpen}
-        title="Scan KTP"
-        hint="Posisikan KTP di dalam bingkai dan pastikan teks terbaca."
-        onClose={() => setCameraOpen(false)}
-        onCapture={handleKtpPhoto}
-      />
     </AuthScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  scanCard: {
-    borderWidth: 1,
-    borderLeftWidth: 4,
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 20,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  scanTitle: { fontSize: 15, fontWeight: "700" },
-  scanHelper: {
-    fontSize: 12,
-    lineHeight: 17,
-    marginTop: 4,
-    marginBottom: 12,
-  },
-  scanSuccess: {
-    borderRadius: 12,
-    padding: 10,
-    marginBottom: 12,
-    borderWidth: 1,
-  },
-  scanSuccessText: { fontSize: 12, fontWeight: "600" },
-  scanErrorBox: {
-    borderRadius: 12,
-    padding: 10,
-    marginBottom: 12,
-    borderWidth: 1,
-  },
-  scanErrorText: { fontSize: 12, fontWeight: "600" },
-  scanButton: {
-    minHeight: 48,
-    borderRadius: 14,
-    overflow: "hidden",
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.22,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  scanButtonGradient: {
-    minHeight: 48,
-    borderRadius: 14,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  scanButtonDisabled: { opacity: 0.7 },
-  scanButtonInner: { flexDirection: "row", alignItems: "center", gap: 8 },
-  scanButtonText: { fontSize: 15, fontWeight: "700" },
-  scanLink: {
-    minHeight: 44,
-    justifyContent: "center",
-    alignItems: "center",
-    marginTop: 4,
-  },
-  scanLinkText: {
-    fontSize: 13,
-    fontWeight: "700",
-    alignSelf: "stretch",
-    textAlign: "center",
-  },
-
   group: { marginBottom: 16 },
   groupLabel: { fontSize: 13, fontWeight: "600", marginBottom: 6 },
   groupError: { fontSize: 12, marginTop: 6 },

@@ -1,38 +1,34 @@
-import { useAuthStore } from "@/hooks/useAuthStore";
-import { useColors } from "@/hooks/useMedicQTheme";
-import { Redirect, Stack } from "expo-router";
+import { Stack } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { AuthProvider } from "@/hooks/useAuth";
+import { useNotificationRouting } from "@/hooks/useNotificationRouting";
+import { ThemeProvider, useTheme } from "@/hooks/useMedicQTheme";
 
-export default function AdminLayout() {
-  const c = useColors();
-  const user = useAuthStore((state) => state.user);
-  const isInitialized = useAuthStore((state) => state.isInitialized);
-
-  if (!isInitialized) return null;
-
-  if (!user) {
-    return <Redirect href="/(auth)/login" />;
-  }
-
-  if (user.role !== "admin") {
-    if (user.role === "staff") {
-      return <Redirect href="/(staff)/dashboard" />;
-    }
-    if (user.role === "patient") {
-      return <Redirect href="/(auth)/patient-access" />;
-    }
-    return <Redirect href="/(auth)/login" />;
-  }
-
+function RootStack() {
+  useNotificationRouting();
+  const { colors, isDark } = useTheme();
   return (
-    <Stack
-      screenOptions={{
-        headerShown: false,
-        contentStyle: { backgroundColor: c.background },
-        animation: "fade",
-      }}
-    >
-      <Stack.Screen name="dashboard" />
-      <Stack.Screen name="[slug]" />
-    </Stack>
+    <>
+      <StatusBar style={isDark ? "light" : "dark"} />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: colors.background },
+        }}
+      />
+    </>
+  );
+}
+
+export default function RootLayout() {
+  return (
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <AuthProvider>
+          <RootStack />
+        </AuthProvider>
+      </ThemeProvider>
+    </SafeAreaProvider>
   );
 }
